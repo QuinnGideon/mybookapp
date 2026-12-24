@@ -1,0 +1,182 @@
+import { useEffect, useState, useCallback } from 'react';
+import { SEED_BOOKS, SEED_INFLUENCES } from '../data/seedData';
+import type { AppSettings, BookItem, BookStatus, InfluenceItem } from '../types';
+
+const STORAGE_KEY = 'foliofreq_state_v1';
+
+const DEFAULT_SETTINGS: AppSettings = {
+  exploreLevel: 22, // Starts leaning Exploit (78% Exploit / 22% Explore)
+  standaloneOrBook1Only: true,
+  gearFilter: 'all',
+  geminiApiKey: '',
+};
+
+interface PersistedState {
+  books: BookItem[];
+  influences: InfluenceItem[];
+  settings: AppSettings;
+}
+
+function loadState(): PersistedState {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) {
+      return {
+        books: SEED_BOOKS,
+        influences: SEED_INFLUENCES,
+        settings: DEFAULT_SETTINGS,
+      };
+    }
+    const parsed = JSON.parse(raw) as Partial<PersistedState>;
+    return {
+      books: Array.isArray(parsed.books) && parsed.books.length > 0 ? parsed.books : SEED_BOOKS,
+      influences:
+        Array.isArray(parsed.influences) && parsed.influences.length > 0
+          ? parsed.influences
+          : SEED_INFLUENCES,
+      settings: { ...DEFAULT_SETTINGS, ...(parsed.settings ?? {}) },
+    };
+  } catch {
+    return {
+      books: SEED_BOOKS,
+      influences: SEED_INFLUENCES,
+      settings: DEFAULT_SETTINGS,
+    };
+  }
+}
+
+export function useTasteStore() {
+  const [state, setState] = useState<PersistedState>(loadState);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [state]);
+
+  const updateSettings = useCallback((patch: Partial<AppSettings>) => {
+    setState((prev) => ({
+      ...prev,
+      settings: { ...prev.settings, ...patch },
+    }));
+  }, []);
+
+  const updateBookStatus = useCallback(
+    (id: string, status: BookStatus, extra?: { userRating?: number; userReview?: string }) => {
+      setState((prev) => ({
+        ...prev,
+        books: prev.books.map((b) =>
+          b.id === id
+            ? {
+                ...b,
+                status,
+                ...(extra?.userRating !== undefined ? { userRating: extra.userRating } : {}),
+                ...(extra?.userReview !== undefined ? { userReview: extra.userReview } : {}),
+              }
+            : b
+        ),
+      }));
+    },
+    []
+  );
+
+  const updateBookReview = useCallback((id: string, userRating: number, userReview: string) => {
+    setState((prev) => ({
+      ...prev,
+      books: prev.books.map((b) => (b.id === id ? { ...b, userRating, userReview } : b)),
+    }));
+  }, []);
+
+  const addBooks = useCallback((newBooks: BookItem[]) => {
+    setState((prev) => {
+      const existingTitles = new Set(prev.books.map((b) => b.title.toLowerCase().trim()));
+      const deduped = newBooks.filter((b) => !existingTitles.has(b.title.toLowerCase().trim()));
+      return {
+        ...prev,
+        books: [...deduped, ...prev.books],
+      };
+    });
+  }, []);
+
+  const addInfluence = useCallback((inf: InfluenceItem) => {
+    setState((prev) => ({
+      ...prev,
+      influences: [inf, ...prev.influences],
+    }));
+  }, []);
+
+  const updateInfluenceWeight = useCallback((id: string, weight: number) => {
+    setState((prev) => ({
+      ...prev,
+      influences: prev.influences.map((i) => (i.id === id ? { ...i, weight } : i)),
+    }));
+  }, []);
+
+  const removeInfluence = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      influences: prev.influences.filter((i) => i.id !== id),
+    }));
+  }, []);
+
+  const exportBackup = useCallback(() => {
+    const safeExport = {
+      ...state,
+      settings: { ...state.settings, geminiApiKey: '' }, // Never export API key in backup
+    };
+    const blob = new Blob([JSON.stringify(safeExport, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `foliofreq-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }, [state]);
+
+  const importBackup = useCallback((jsonText: string): { ok: boolean; error?: string } => {
+    try {
+      const parsed = JSON.parse(jsonText) as Partial<PersistedState>;
+      if (!Array.isArray(parsed.books) || !Array.isArray(parsed.influences)) {
+        return { ok: false, error: 'Backup JSON must include books and influences arrays.' };
+      }
+      setState((prev) => ({
+        books: parsed.books!,
+        influences: parsed.influences!,
+        settings: {
+          ...prev.settings,
+          ...(parsed.settings ?? {}),
+          geminiApiKey: prev.settings.geminiApiKey, // Preserve existing key
+        },
+      }));
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Invalid JSON file.' };
+    }
+  }, []);
+
+  const resetToSeed = useCallback(() => {
+    setState((prev) => ({
+      books: SEED_BOOKS,
+      influences: SEED_INFLUENCES,
+      settings: { ...DEFAULT_SETTINGS, geminiApiKey: prev.settings.geminiApiKey },
+    }));
+  }, []);
+
+  return {
+    books: state.books,
+    influences: state.influences,
+    settings: state.settings,
+    updateSettings,
+    updateBookStatus,
+    updateBookReview,
+    addBooks,
+    addInfluence,
+    updateInfluenceWeight,
+    removeInfluence,
+    exportBackup,
+    importBackup,
+    resetToSeed,
+  };
+}

@@ -1,0 +1,626 @@
+import React, { useState } from 'react';
+import { X, Star, Sparkles, Download, Upload, RotateCcw, KeyRound, Smartphone } from 'lucide-react';
+import {
+  TRAIT_LABELS,
+  type AppSettings,
+  type BookGear,
+  type BookItem,
+  type BookStatus,
+  type InfluenceItem,
+  type MediaType,
+  type SeriesPosition,
+  type TasteTrait,
+} from '../types';
+
+const ALL_TRAITS = Object.keys(TRAIT_LABELS) as TasteTrait[];
+
+/* ============================================================================
+   1. ADD INFLUENCE MODAL (Movie, TV, Anime, Book)
+   ============================================================================ */
+export const AddInfluenceModal: React.FC<{
+  onClose: () => void;
+  onSave: (inf: InfluenceItem) => void;
+}> = ({ onClose, onSave }) => {
+  const [title, setTitle] = useState('');
+  const [type, setType] = useState<MediaType>('tv');
+  const [sentiment, setSentiment] = useState<'loved' | 'liked' | 'disliked'>('loved');
+  const [weight, setWeight] = useState(90);
+  const [traits, setTraits] = useState<TasteTrait[]>(['strategic-chess', 'messy-reality']);
+  const [note, setNote] = useState('');
+
+  const toggleTrait = (t: TasteTrait) => {
+    setTraits((prev) => (prev.includes(t) ? prev.filter((x) => x !== t) : [...prev, t]));
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim()) return;
+    onSave({
+      id: `inf-${Date.now()}`,
+      title: title.trim(),
+      type,
+      sentiment,
+      weight,
+      traits: sentiment === 'disliked' ? [] : traits,
+      note: note.trim() || 'Added to taste graph.',
+    });
+    onClose();
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-[#1C1814]/60 backdrop-blur-[2px] flex items-center justify-center p-4">
+      <form
+        onSubmit={handleSubmit}
+        className="bg-[#FBF8F1] border-2 border-[#1C1814] rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-5 space-y-4 shadow-[6px_6px_0_#1C1814]"
+      >
+        <div className="flex items-center justify-between border-b border-[#D8CEBE] pb-3">
+          <h3 className="font-editorial text-xl font-bold">Add Taste Influence</h3>
+          <button type="button" onClick={onClose} className="p-1 text-[#665B4F] hover:text-[#1C1814] cursor-pointer">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="space-y-3">
+          <div>
+            <label className="block font-tech text-[11px] uppercase text-[#665B4F] mb-1">
+              Title (Movie, Show, Anime, or Book)
+            </label>
+            <input
+              required
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="e.g. Severance, Dune, Mindhunter..."
+              className="w-full px-3 py-2 rounded-lg bg-[#F5F0E6] border border-[#D4C9B8] text-sm focus:outline-none focus:border-[#1C1814]"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block font-tech text-[11px] uppercase text-[#665B4F] mb-1">
+                Medium
+              </label>
+              <select
+                value={type}
+                onChange={(e) => setType(e.target.value as MediaType)}
+                className="w-full px-3 py-2 rounded-lg bg-[#F5F0E6] border border-[#D4C9B8] text-sm"
+              >
+                <option value="tv">TV Show</option>
+                <option value="movie">Movie</option>
+                <option value="anime">Anime</option>
+                <option value="audiobook">Audiobook</option>
+                <option value="book">Book</option>
+              </select>
+            </div>
+            <div>
+              <label className="block font-tech text-[11px] uppercase text-[#665B4F] mb-1">
+                Signal
+              </label>
+              <select
+                value={sentiment}
+                onChange={(e) => setSentiment(e.target.value as 'loved' | 'liked' | 'disliked')}
+                className="w-full px-3 py-2 rounded-lg bg-[#F5F0E6] border border-[#D4C9B8] text-sm"
+              >
+                <option value="loved">Loved (Strong Pull)</option>
+                <option value="liked">Liked (Moderate)</option>
+                <option value="disliked">Disliked (Guardrail)</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <div className="flex justify-between font-tech text-[11px] uppercase text-[#665B4F] mb-1">
+              <span>Signal Weight</span>
+              <span className="text-[#C2410C] font-bold">{weight}%</span>
+            </div>
+            <input
+              type="range"
+              min={20}
+              max={100}
+              value={weight}
+              onChange={(e) => setWeight(Number(e.target.value))}
+              className="w-full accent-[#C2410C]"
+            />
+          </div>
+
+          {sentiment !== 'disliked' && (
+            <div>
+              <label className="block font-tech text-[11px] uppercase text-[#665B4F] mb-1.5">
+                What Hooked You? (Select traits)
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {ALL_TRAITS.map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => toggleTrait(t)}
+                    className={`px-2 py-1 rounded-md text-xs border transition cursor-pointer ${
+                      traits.includes(t)
+                        ? 'bg-[#1C1814] text-[#F5F0E6] border-[#1C1814]'
+                        : 'bg-[#F5F0E6] text-[#4E453C] border-[#D4C9B8]'
+                    }`}
+                  >
+                    {TRAIT_LABELS[t]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div>
+            <label className="block font-tech text-[11px] uppercase text-[#665B4F] mb-1">
+              Why It Matters to Your Taste
+            </label>
+            <textarea
+              rows={2}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="e.g. Loved the ruthless chess match and zero filler..."
+              className="w-full px-3 py-2 rounded-lg bg-[#F5F0E6] border border-[#D4C9B8] text-sm focus:outline-none focus:border-[#1C1814]"
+            />
+          </div>
+        </div>
+
+        <div className="flex justify-end gap-2 pt-2 border-t border-[#D8CEBE]">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2 rounded-lg text-xs font-semibold text-[#665B4F] hover:bg-[#EDE6D8] cursor-pointer"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className="px-4 py-2 rounded-lg text-xs font-semibold bg-[#C2410C] hover:bg-[#9A3412] text-white cursor-pointer"
+          >
+            Add to Taste Graph
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+};
+
+/* ============================================================================
+   2. ADD BOOK MODAL
+   ============================================================================ */
+export const AddBookModal: React.FC<{
+  onClose: () => void;
+  onSave: (book: BookItem) => void;
+}> = ({ onClose, onSave }) => {
+  const [title, setTitle] = useState('');
+  const [author, setAuthor] = useState('');
+  const [narrator, setNarrator] = useState('');
+  const [duration, setDuration] = useState('');
+  const [format, setFormat] = useState<'audiobook' | 'kindle' | 'print'>('audiobook');
+  const [shelf, setShelf] = useState<'leisure' | 'work'>('leisure');
+  const [status, setStatus] = useState<BookStatus>('recommended');
+  const [seriesPosition, setSeriesPosition] = useState<SeriesPosition>('Standalone');
+  const [gear, setGear] = useState<BookGear>('high-velocity');
+  const [pitch, setPitch] = useState('');
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim()) return;
+    onSave({
+      id: `bk-man-${Date.now()}`,
+      title: title.trim(),
+      author: author.trim() || 'Unknown Author',
+      narrator: narrator.trim() || undefined,
+      duration: duration.trim() || undefined,
+      format,
+      shelf,
+      status,
+      seriesPosition,
+      gear,
+      exploreIndex: 30,
+      traits: gear === 'psychological' ? ['unreliable-reality', 'small-cast'] : ['relentless-pace', 'strategic-chess'],
+      pitch: pitch.trim() || 'Added manually to library.',
+      influenceLinks: [],
+      source: 'manual',
+      addedAt: new Date().toISOString().slice(0, 10),
+    });
+    onClose();
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-[#1C1814]/60 backdrop-blur-[2px] flex items-center justify-center p-4">
+      <form
+        onSubmit={handleSubmit}
+        className="bg-[#FBF8F1] border-2 border-[#1C1814] rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-5 space-y-4 shadow-[6px_6px_0_#1C1814]"
+      >
+        <div className="flex items-center justify-between border-b border-[#D8CEBE] pb-3">
+          <h3 className="font-editorial text-xl font-bold">Add Book / Audiobook</h3>
+          <button type="button" onClick={onClose} className="p-1 text-[#665B4F] hover:text-[#1C1814] cursor-pointer">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-tech text-[11px] uppercase text-[#665B4F] mb-1">Title</label>
+              <input
+                required
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Book title"
+                className="w-full px-3 py-2 rounded-lg bg-[#F5F0E6] border border-[#D4C9B8] text-sm"
+              />
+            </div>
+            <div>
+              <label className="block font-tech text-[11px] uppercase text-[#665B4F] mb-1">Author</label>
+              <input
+                value={author}
+                onChange={(e) => setAuthor(e.target.value)}
+                placeholder="Author name"
+                className="w-full px-3 py-2 rounded-lg bg-[#F5F0E6] border border-[#D4C9B8] text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-tech text-[11px] uppercase text-[#665B4F] mb-1">Narrator (Audio)</label>
+              <input
+                value={narrator}
+                onChange={(e) => setNarrator(e.target.value)}
+                placeholder="e.g. Adam Lazarre-White"
+                className="w-full px-3 py-2 rounded-lg bg-[#F5F0E6] border border-[#D4C9B8] text-sm"
+              />
+            </div>
+            <div>
+              <label className="block font-tech text-[11px] uppercase text-[#665B4F] mb-1">Duration</label>
+              <input
+                value={duration}
+                onChange={(e) => setDuration(e.target.value)}
+                placeholder="e.g. 11h 15m"
+                className="w-full px-3 py-2 rounded-lg bg-[#F5F0E6] border border-[#D4C9B8] text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+            <div>
+              <label className="block font-tech text-[11px] uppercase text-[#665B4F] mb-1">Format</label>
+              <select
+                value={format}
+                onChange={(e) => setFormat(e.target.value as 'audiobook' | 'kindle' | 'print')}
+                className="w-full px-2.5 py-2 rounded-lg bg-[#F5F0E6] border border-[#D4C9B8] text-xs"
+              >
+                <option value="audiobook">Audiobook</option>
+                <option value="kindle">Kindle</option>
+                <option value="print">Print</option>
+              </select>
+            </div>
+            <div>
+              <label className="block font-tech text-[11px] uppercase text-[#665B4F] mb-1">Shelf</label>
+              <select
+                value={shelf}
+                onChange={(e) => setShelf(e.target.value as 'leisure' | 'work')}
+                className="w-full px-2.5 py-2 rounded-lg bg-[#F5F0E6] border border-[#D4C9B8] text-xs"
+              >
+                <option value="leisure">Leisure</option>
+                <option value="work">Work / Practical</option>
+              </select>
+            </div>
+            <div>
+              <label className="block font-tech text-[11px] uppercase text-[#665B4F] mb-1">Status</label>
+              <select
+                value={status}
+                onChange={(e) => setStatus(e.target.value as BookStatus)}
+                className="w-full px-2.5 py-2 rounded-lg bg-[#F5F0E6] border border-[#D4C9B8] text-xs"
+              >
+                <option value="recommended">Unread Rec</option>
+                <option value="queued">Queued</option>
+                <option value="listening">Listening</option>
+                <option value="finished">Finished</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block font-tech text-[11px] uppercase text-[#665B4F] mb-1">Series Position</label>
+              <select
+                value={seriesPosition}
+                onChange={(e) => setSeriesPosition(e.target.value as SeriesPosition)}
+                className="w-full px-2.5 py-2 rounded-lg bg-[#F5F0E6] border border-[#D4C9B8] text-xs"
+              >
+                <option value="Standalone">Standalone</option>
+                <option value="Book 1">Book 1</option>
+                <option value="Book 1 (Works Standalone)">Book 1 (Works Standalone)</option>
+                <option value="Sequel">Sequel</option>
+              </select>
+            </div>
+            <div>
+              <label className="block font-tech text-[11px] uppercase text-[#665B4F] mb-1">Listening Gear</label>
+              <select
+                value={gear}
+                onChange={(e) => setGear(e.target.value as BookGear)}
+                className="w-full px-2.5 py-2 rounded-lg bg-[#F5F0E6] border border-[#D4C9B8] text-xs"
+              >
+                <option value="high-velocity">Relentless Pace</option>
+                <option value="psychological">Psychological / Social</option>
+                <option value="epic-strategy">Epic Strategy</option>
+                <option value="practical">Practical</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="block font-tech text-[11px] uppercase text-[#665B4F] mb-1">Notes / Why It’s On Your Radar</label>
+            <textarea
+              rows={2}
+              value={pitch}
+              onChange={(e) => setPitch(e.target.value)}
+              placeholder="Quick note on premise, pacing, or narrator..."
+              className="w-full px-3 py-2 rounded-lg bg-[#F5F0E6] border border-[#D4C9B8] text-sm"
+            />
+          </div>
+        </div>
+
+        <div className="flex justify-end gap-2 pt-2 border-t border-[#D8CEBE]">
+          <button type="button" onClick={onClose} className="px-4 py-2 rounded-lg text-xs font-semibold text-[#665B4F] cursor-pointer">
+            Cancel
+          </button>
+          <button type="submit" className="px-4 py-2 rounded-lg text-xs font-semibold bg-[#C2410C] text-white cursor-pointer">
+            Save Book
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+};
+
+/* ============================================================================
+   3. FINISH & REVIEW MODAL
+   ============================================================================ */
+export const ReviewModal: React.FC<{
+  book: BookItem;
+  onClose: () => void;
+  onSave: (bookId: string, rating: number, review: string, markFinished: boolean) => void;
+}> = ({ book, onClose, onSave }) => {
+  const [rating, setRating] = useState<number>(book.userRating ?? 4.5);
+  const [review, setReview] = useState<string>(book.userReview ?? '');
+
+  return (
+    <div className="fixed inset-0 z-50 bg-[#1C1814]/60 backdrop-blur-[2px] flex items-center justify-center p-4">
+      <div className="bg-[#FBF8F1] border-2 border-[#1C1814] rounded-2xl w-full max-w-md p-5 space-y-4 shadow-[6px_6px_0_#1C1814]">
+        <div className="flex items-start justify-between border-b border-[#D8CEBE] pb-3">
+          <div>
+            <div className="font-tech text-[10px] uppercase tracking-wider text-[#C2410C] font-bold">
+              Review &amp; Feed Taste Graph
+            </div>
+            <h3 className="font-editorial text-xl font-bold mt-0.5">{book.title}</h3>
+            <div className="text-xs text-[#665B4F]">{book.author}</div>
+          </div>
+          <button onClick={onClose} className="p-1 text-[#665B4F] hover:text-[#1C1814] cursor-pointer">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="space-y-3">
+          <div>
+            <div className="flex justify-between font-tech text-[11px] uppercase text-[#665B4F] mb-1.5">
+              <span>Rating (4–5★ boosts similar recs)</span>
+              <span className="font-bold text-[#C2410C]">{rating} / 5</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              {[1, 2, 3, 3.5, 4, 4.5, 5].map((val) => (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => setRating(val)}
+                  className={`flex-1 py-1.5 rounded-lg font-tech text-xs font-bold border transition cursor-pointer flex items-center justify-center gap-0.5 ${
+                    rating === val
+                      ? 'bg-[#C2410C] text-white border-[#C2410C]'
+                      : 'bg-[#F5F0E6] text-[#1C1814] border-[#D4C9B8]'
+                  }`}
+                >
+                  <Star className="w-3 h-3 fill-current" />
+                  {val}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <label className="block font-tech text-[11px] uppercase text-[#665B4F] mb-1">
+              Your Margin Notes (Pacing, Narration, Twists)
+            </label>
+            <textarea
+              rows={3}
+              value={review}
+              onChange={(e) => setReview(e.target.value)}
+              placeholder="What worked? How was the narrator? Too slow at the start?"
+              className="w-full px-3 py-2 rounded-lg bg-[#F5F0E6] border border-[#D4C9B8] text-sm focus:outline-none focus:border-[#1C1814]"
+            />
+          </div>
+        </div>
+
+        <div className="flex justify-end gap-2 pt-2 border-t border-[#D8CEBE]">
+          <button onClick={onClose} className="px-3.5 py-2 rounded-lg text-xs font-semibold text-[#665B4F] cursor-pointer">
+            Cancel
+          </button>
+          <button
+            onClick={() => {
+              onSave(book.id, rating, review, true);
+              onClose();
+            }}
+            className="px-4 py-2 rounded-lg text-xs font-semibold bg-[#2F5D50] hover:bg-[#23473D] text-white cursor-pointer"
+          >
+            Save &amp; Mark Finished
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/* ============================================================================
+   4. SETTINGS, GEMINI AI KEY, CHAT IMPORT & BACKUP MODAL
+   ============================================================================ */
+export const SettingsModal: React.FC<{
+  settings: AppSettings;
+  onUpdateSettings: (patch: Partial<AppSettings>) => void;
+  onExportBackup: () => void;
+  onImportBackup: (json: string) => { ok: boolean; error?: string };
+  onResetToSeed: () => void;
+  onImportChatWithAI: (rawText: string) => Promise<{ booksAdded: number; influencesAdded: number }>;
+  onClose: () => void;
+}> = ({
+  settings,
+  onUpdateSettings,
+  onExportBackup,
+  onImportBackup,
+  onResetToSeed,
+  onImportChatWithAI,
+  onClose,
+}) => {
+  const [apiKeyInput, setApiKeyInput] = useState(settings.geminiApiKey);
+  const [chatPaste, setChatPaste] = useState('');
+  const [importing, setImporting] = useState(false);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  const handleSaveKey = () => {
+    onUpdateSettings({ geminiApiKey: apiKeyInput.trim() });
+    setStatusMsg('Gemini API key saved locally in your browser.');
+  };
+
+  const handleChatImport = async () => {
+    if (!chatPaste.trim()) return;
+    if (!settings.geminiApiKey.trim()) {
+      setStatusMsg('Add and save your Gemini API key above first to parse pasted chats.');
+      return;
+    }
+    setImporting(true);
+    setStatusMsg(null);
+    try {
+      const res = await onImportChatWithAI(chatPaste);
+      setStatusMsg(
+        `Imported ${res.booksAdded} new book(s) and ${res.influencesAdded} new influence(s) into your Taste Graph!`
+      );
+      setChatPaste('');
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : 'Failed to parse chat.');
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const handleFileImport = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = onImportBackup(String(reader.result ?? ''));
+      setStatusMsg(result.ok ? 'Backup restored successfully!' : result.error ?? 'Import failed.');
+    };
+    reader.readAsText(file);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-[#1C1814]/60 backdrop-blur-[2px] flex items-center justify-center p-4">
+      <div className="bg-[#FBF8F1] border-2 border-[#1C1814] rounded-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto p-5 space-y-5 shadow-[6px_6px_0_#1C1814]">
+        <div className="flex items-center justify-between border-b border-[#D8CEBE] pb-3">
+          <h3 className="font-editorial text-xl font-bold">Deck Settings &amp; AI Tuning</h3>
+          <button onClick={onClose} className="p-1 text-[#665B4F] hover:text-[#1C1814] cursor-pointer">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {statusMsg && (
+          <div className="text-xs bg-[#EDE6D8] border border-[#2F5D50] text-[#1C1814] px-3 py-2 rounded-lg">
+            {statusMsg}
+          </div>
+        )}
+
+        {/* Optional Gemini API Key */}
+        <section className="space-y-2">
+          <div className="flex items-center gap-2 font-tech text-xs font-bold uppercase text-[#1C1814]">
+            <KeyRound className="w-4 h-4 text-[#C2410C]" />
+            Optional Gemini API Key (Local-Only)
+          </div>
+          <p className="text-xs text-[#665B4F]">
+            Stored only in this browser’s <code className="font-tech">localStorage</code>. Enables{' '}
+            <strong>Discover 4 New Picks</strong> and <strong>Paste-to-Import</strong> below.
+          </p>
+          <div className="flex gap-2">
+            <input
+              type="password"
+              value={apiKeyInput}
+              onChange={(e) => setApiKeyInput(e.target.value)}
+              placeholder="AIzaSy..."
+              className="flex-1 px-3 py-2 rounded-lg bg-[#F5F0E6] border border-[#D4C9B8] font-tech text-xs"
+            />
+            <button
+              onClick={handleSaveKey}
+              className="px-3.5 py-2 rounded-lg bg-[#1C1814] text-[#F5F0E6] text-xs font-semibold cursor-pointer"
+            >
+              Save Key
+            </button>
+          </div>
+        </section>
+
+        {/* Paste Chat to Import */}
+        <section className="space-y-2 pt-3 border-t border-[#E6DEC8]">
+          <div className="flex items-center gap-2 font-tech text-xs font-bold uppercase text-[#1C1814]">
+            <Sparkles className="w-4 h-4 text-[#C2410C]" />
+            Paste Future Chat / Book List to Import
+          </div>
+          <textarea
+            rows={3}
+            value={chatPaste}
+            onChange={(e) => setChatPaste(e.target.value)}
+            placeholder="Paste a Gemini/Claude conversation or list of movies & books you loved..."
+            className="w-full px-3 py-2 rounded-lg bg-[#F5F0E6] border border-[#D4C9B8] text-xs"
+          />
+          <button
+            onClick={handleChatImport}
+            disabled={importing || !chatPaste.trim()}
+            className="px-3.5 py-2 rounded-lg bg-[#C2410C] hover:bg-[#9A3412] disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
+          >
+            {importing ? 'Extracting Titles…' : 'Extract & Add to Taste Graph'}
+          </button>
+        </section>
+
+        {/* Backup & Transfer */}
+        <section className="space-y-2.5 pt-3 border-t border-[#E6DEC8]">
+          <div className="font-tech text-xs font-bold uppercase text-[#1C1814]">
+            Local Backup &amp; Device Transfer
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={onExportBackup}
+              className="px-3 py-2 rounded-lg bg-[#EDE6D8] hover:bg-[#E2D8C5] border border-[#D4C9B8] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" /> Export JSON
+            </button>
+            <label className="px-3 py-2 rounded-lg bg-[#EDE6D8] hover:bg-[#E2D8C5] border border-[#D4C9B8] text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
+              <Upload className="w-3.5 h-3.5" /> Import JSON
+              <input type="file" accept="application/json" onChange={handleFileImport} className="hidden" />
+            </label>
+            <button
+              onClick={() => {
+                onResetToSeed();
+                setStatusMsg('Reset to initial seeded library from your chats.');
+              }}
+              className="px-3 py-2 rounded-lg text-[#9A3412] hover:bg-[#EDE6D8] text-xs font-semibold flex items-center gap-1.5 cursor-pointer ml-auto"
+            >
+              <RotateCcw className="w-3.5 h-3.5" /> Reset Seed Data
+            </button>
+          </div>
+        </section>
+
+        {/* PWA Phone Tip */}
+        <section className="p-3 rounded-xl bg-[#EDE6D8] border border-[#D8CEBE] flex items-start gap-2.5 text-xs text-[#4E453C]">
+          <Smartphone className="w-4 h-4 text-[#2F5D50] shrink-0 mt-0.5" />
+          <div>
+            <strong>Install on your phone:</strong> Open FolioFreq in Safari (iOS) → tap{' '}
+            <em>Share → Add to Home Screen</em>, or in Chrome (Android) → <em>Install App</em>.
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+};
