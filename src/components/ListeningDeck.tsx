@@ -12,6 +12,8 @@ import {
   Radio,
   ExternalLink,
   Undo2,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import type { AppSettings, BookItem, BookStatus, InfluenceItem, RankedBook } from '../types';
 import { getDialModeLabel } from '../engine/tasteEngine';
@@ -47,6 +49,12 @@ export const ListeningDeck: React.FC<ListeningDeckProps> = ({
   aiError,
 }) => {
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [expandedListeningId, setExpandedListeningId] = useState<string | null>(null);
+
+  const influenceTitleMap = useMemo(
+    () => new Map(influences.map((i) => [i.id, i])),
+    [influences]
+  );
 
   const activeRanked = useMemo(() => {
     if (rankedBooks.length === 0) return null;
@@ -94,40 +102,116 @@ export const ListeningDeck: React.FC<ListeningDeckProps> = ({
             </span>
           </div>
           <div className="divide-y divide-white/10">
-            {currentlyListening.map((item) => (
-              <div
-                key={item.id}
-                className="py-2 first:pt-0 last:pb-0 flex flex-wrap items-center justify-between gap-2.5"
-              >
-                <div className="min-w-0">
-                  <div className="text-sm font-semibold truncate">
-                    <span className="font-editorial">{item.title}</span>
-                    <span className="text-[#A89E90] font-normal">
-                      {' '}
-                      · {item.author}
-                      {item.duration ? ` · ${item.duration}` : ''}
-                    </span>
+            {currentlyListening.map((item) => {
+              const isExpanded = expandedListeningId === item.id;
+              return (
+                <div key={item.id} className="py-2 first:pt-0 last:pb-0 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedListeningId(isExpanded ? null : item.id)
+                      }
+                      className="flex items-center gap-2 min-w-0 text-left group cursor-pointer flex-1"
+                    >
+                      {isExpanded ? (
+                        <ChevronUp className="w-4 h-4 text-[#C2410C] shrink-0" />
+                      ) : (
+                        <ChevronDown className="w-4 h-4 text-[#A89E90] group-hover:text-white shrink-0 transition" />
+                      )}
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold truncate group-hover:text-[#FDE68A] transition">
+                          <span className="font-editorial">{item.title}</span>
+                          <span className="text-[#A89E90] font-normal">
+                            {' '}
+                            · {item.author}
+                            {item.duration ? ` · ${item.duration}` : ''}
+                          </span>
+                        </div>
+                      </div>
+                    </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        onClick={() => onUpdateBookStatus(item.id, 'recommended')}
+                        title="Move back to recommendations"
+                        className="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-[#D8CEBE] text-xs font-medium transition cursor-pointer flex items-center gap-1"
+                      >
+                        <Undo2 className="w-3 h-3" />
+                        Put Back
+                      </button>
+                      <button
+                        onClick={() => onOpenReviewModal(item)}
+                        className="px-3 py-1.5 rounded-lg bg-[#C2410C] hover:bg-[#9A3412] text-white text-xs font-semibold transition cursor-pointer flex items-center gap-1.5"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        Finish &amp; Rate
+                      </button>
+                    </div>
                   </div>
+
+                  {/* Expanded Book Details */}
+                  {isExpanded && (
+                    <div className="ml-6 rounded-xl bg-white/5 border border-white/10 p-3.5 space-y-3 text-xs">
+                      <div className="flex flex-wrap items-center gap-2 text-[#D8CEBE]">
+                        <span className="font-tech text-[10px] uppercase px-2 py-0.5 rounded bg-white/10 text-[#F5F0E6]">
+                          {item.seriesPosition}
+                        </span>
+                        {item.narrator && (
+                          <span className="inline-flex items-center gap-1 text-[#F5F0E6] font-medium">
+                            <Headphones className="w-3.5 h-3.5 text-[#C2410C]" />
+                            {item.narrator}
+                          </span>
+                        )}
+                        {item.duration && (
+                          <span className="font-tech text-[11px] text-[#A89E90]">
+                            {item.duration}
+                          </span>
+                        )}
+                        <a
+                          href={getLibbySearchUrl(item.title, item.author)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="ml-auto inline-flex items-center gap-1 text-[#FDE68A] hover:underline font-semibold"
+                        >
+                          <ExternalLink className="w-3 h-3" />
+                          Open in Libby
+                        </a>
+                      </div>
+
+                      {item.pitch && (
+                        <p className="font-editorial italic text-[13px] text-[#F5F0E6]/90 leading-relaxed border-l-2 border-[#C2410C] pl-3">
+                          “{item.pitch}”
+                        </p>
+                      )}
+
+                      {item.influenceLinks.length > 0 && (
+                        <div className="space-y-1 pt-1 border-t border-white/10">
+                          <div className="font-tech text-[10px] uppercase tracking-wider text-[#A89E90]">
+                            Matched Because You Loved
+                          </div>
+                          <div className="space-y-1">
+                            {item.influenceLinks.map((link) => {
+                              const inf = influenceTitleMap.get(link.influenceId);
+                              if (!inf) return null;
+                              return (
+                                <div
+                                  key={link.influenceId}
+                                  className="flex items-center gap-1.5 text-[11px] text-[#D8CEBE]"
+                                >
+                                  <span className="w-1.5 h-1.5 rounded-full bg-[#C2410C] shrink-0" />
+                                  <strong className="text-[#F5F0E6]">{inf.title}</strong>
+                                  <span className="text-[#A89E90]">— {link.reason}</span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    onClick={() => onUpdateBookStatus(item.id, 'recommended')}
-                    title="Move back to recommendations"
-                    className="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-[#D8CEBE] text-xs font-medium transition cursor-pointer flex items-center gap-1"
-                  >
-                    <Undo2 className="w-3 h-3" />
-                    Put Back
-                  </button>
-                  <button
-                    onClick={() => onOpenReviewModal(item)}
-                    className="px-3 py-1.5 rounded-lg bg-[#C2410C] hover:bg-[#9A3412] text-white text-xs font-semibold transition cursor-pointer flex items-center gap-1.5"
-                  >
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    Finish &amp; Rate
-                  </button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
