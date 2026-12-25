@@ -12,13 +12,9 @@ import {
   ReviewModal,
   SettingsModal,
 } from './components/Modals';
-import {
-  discoverNewRecommendations,
-  generateBookSummaries,
-  importFromChatText,
-} from './services/geminiService';
+import { discoverNewRecommendations, generateBookSummaries, importFromChatText } from './services/geminiService';
 import { parseLibbyExport } from './utils/libbyCsv';
-import type { BookItem } from './types';
+import type { BookItem, BookStatus } from './types';
 
 type ActiveTab = 'deck' | 'graph' | 'library';
 const ONBOARDED_KEY = 'foliofreq_onboarded_v1';
@@ -59,6 +55,42 @@ export default function App() {
   const [isFillingSummaries, setIsFillingSummaries] = useState(false);
   const [summaryStatus, setSummaryStatus] = useState<string | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
+  const [toast, setToast] = useState<{
+    message: string;
+    undo?: () => void;
+  } | null>(null);
+  const toastTimer = useRef<number | null>(null);
+
+  const showToast = (message: string, undo?: () => void) => {
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    setToast({ message, undo });
+    toastTimer.current = window.setTimeout(() => setToast(null), 5000);
+  };
+
+  const handleStatusChangeWithToast = (
+    id: string,
+    nextStatus: BookStatus,
+    extra?: { userRating?: number; userReview?: string }
+  ) => {
+    const existing = books.find((b) => b.id === id);
+    const prevStatus = existing?.status;
+    updateBookStatus(id, nextStatus, extra);
+    if (!existing) return;
+
+    const statusLabel: Record<BookStatus, string> = {
+      listening: `Moved “${existing.title}” to Currently Listening at the top.`,
+      queued: `Saved “${existing.title}” to Listening & Saved.`,
+      recommended: `Moved “${existing.title}” back to your recommendations.`,
+      finished: `Marked “${existing.title}” as Finished.`,
+      skipped: `Passed on “${existing.title}” (moved to My Books → Passed).`,
+    };
+    showToast(
+      statusLabel[nextStatus],
+      prevStatus && prevStatus !== nextStatus
+        ? () => updateBookStatus(id, prevStatus)
+        : undefined
+    );
+  };
 
   // Automatic Cross-Device Cloud Sync state
   const [syncKey, setSyncKey] = useState<string>(() => {
@@ -359,7 +391,7 @@ export default function App() {
             influences={influences}
             settings={settings}
             onUpdateSettings={updateSettings}
-            onUpdateBookStatus={updateBookStatus}
+            onUpdateBookStatus={handleStatusChangeWithToast}
             onOpenReviewModal={(book) => setReviewingBook(book)}
             onOpenAddInfluence={() => setShowAddInfluence(true)}
             onDiscoverAI={handleDiscoverAI}
@@ -382,7 +414,7 @@ export default function App() {
         {activeTab === 'library' && (
           <LibraryView
             books={books}
-            onUpdateBookStatus={updateBookStatus}
+            onUpdateBookStatus={handleStatusChangeWithToast}
             onOpenReviewModal={(book) => setReviewingBook(book)}
             onOpenAddBook={() => setShowAddBook(true)}
             onFillSummaries={handleFillSummaries}
@@ -391,6 +423,24 @@ export default function App() {
           />
         )}
       </main>
+
+      {/* Toast feedback banner with Undo */}
+      {toast && (
+        <div className="fixed bottom-20 sm:bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-md w-[calc(100%-2rem)] bg-[#1C1814] text-[#F5F0E6] border border-[#C2410C] rounded-xl px-4 py-3 shadow-lg flex items-center justify-between gap-3">
+          <span className="text-xs leading-snug">{toast.message}</span>
+          {toast.undo && (
+            <button
+              onClick={() => {
+                toast.undo?.();
+                setToast(null);
+              }}
+              className="px-2.5 py-1 rounded-md bg-[#C2410C] hover:bg-[#9A3412] text-white text-xs font-semibold shrink-0 cursor-pointer"
+            >
+              Undo
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Mobile Bottom PWA Navigation Bar */}
       <nav className="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-[#FBF8F1]/95 backdrop-blur border-t border-[#D8CEBE] px-2 py-2 flex items-center justify-around">
@@ -452,7 +502,7 @@ export default function App() {
           }}
           onSave={(bookId, rating, review, markFinished) => {
             if (markFinished) {
-              updateBookStatus(bookId, 'finished', { userRating: rating, userReview: review });
+              handleStatusChangeWithToast(bookId, 'finished', { userRating: rating, userReview: review });
             } else {
               updateBookReview(bookId, rating, review);
             }
