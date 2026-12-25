@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, Star, Sparkles, Download, Upload, RotateCcw, KeyRound, Smartphone, Cloud } from 'lucide-react';
+import { X, Star, Sparkles, Download, Upload, RotateCcw, KeyRound, Smartphone, Cloud, CheckCircle2 } from 'lucide-react';
 import {
   TRAIT_LABELS,
   type AppSettings,
@@ -462,27 +462,35 @@ export const ReviewModal: React.FC<{
    ============================================================================ */
 export const SettingsModal: React.FC<{
   settings: AppSettings;
+  syncKey: string;
+  syncState: 'idle' | 'syncing' | 'synced' | 'error';
+  lastSyncedAt: string | null;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onExportBackup: () => void;
   onImportBackup: (json: string) => { ok: boolean; error?: string };
   onResetToSeed: () => void;
   onImportChatWithAI: (rawText: string) => Promise<{ booksAdded: number; influencesAdded: number }>;
-  onCloudPush: (syncKey: string) => Promise<void>;
-  onCloudPull: (syncKey: string) => Promise<boolean>;
+  onConnectSync: (syncKey: string) => Promise<'pulled' | 'pushed'>;
+  onDisconnectSync: () => void;
+  onManualSyncNow: () => Promise<void>;
   onClose: () => void;
 }> = ({
   settings,
+  syncKey,
+  syncState,
+  lastSyncedAt,
   onUpdateSettings,
   onExportBackup,
   onImportBackup,
   onResetToSeed,
   onImportChatWithAI,
-  onCloudPush,
-  onCloudPull,
+  onConnectSync,
+  onDisconnectSync,
+  onManualSyncNow,
   onClose,
 }) => {
   const [apiKeyInput, setApiKeyInput] = useState(settings.geminiApiKey);
-  const [syncKeyInput, setSyncKeyInput] = useState(() => localStorage.getItem('foliofreq_sync_key') ?? '');
+  const [syncKeyInput, setSyncKeyInput] = useState(syncKey);
   const [syncing, setSyncing] = useState(false);
   const [chatPaste, setChatPaste] = useState('');
   const [importing, setImporting] = useState(false);
@@ -493,29 +501,23 @@ export const SettingsModal: React.FC<{
     setStatusMsg('Gemini API key saved locally in your browser.');
   };
 
-  const handleCloudAction = async (mode: 'push' | 'pull') => {
+  const handleConnect = async () => {
     const key = syncKeyInput.trim();
     if (key.length < 6) {
-      setStatusMsg('Enter a private Sync Passphrase (at least 6 characters) to sync across devices.');
+      setStatusMsg('Pick a secret phrase at least 6 characters long (e.g. a passphrase only you know).');
       return;
     }
-    localStorage.setItem('foliofreq_sync_key', key);
     setSyncing(true);
     setStatusMsg(null);
     try {
-      if (mode === 'push') {
-        await onCloudPush(key);
-        setStatusMsg('Saved to Neon cloud! Use the same passphrase on your phone to pull it.');
-      } else {
-        const found = await onCloudPull(key);
-        setStatusMsg(
-          found
-            ? 'Pulled latest Taste Graph from Neon cloud!'
-            : 'No cloud backup found for that passphrase yet—tap Save to Cloud first.'
-        );
-      }
+      const action = await onConnectSync(key);
+      setStatusMsg(
+        action === 'pulled'
+          ? 'Connected! Pulled your existing library from the cloud. Auto-sync is now on.'
+          : 'Connected! Saved your library to the cloud. Enter this same phrase on your phone to sync automatically.'
+      );
     } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : 'Cloud sync failed.');
+      setStatusMsg(err instanceof Error ? err.message : 'Could not connect sync.');
     } finally {
       setSyncing(false);
     }
@@ -618,40 +620,79 @@ export const SettingsModal: React.FC<{
           </button>
         </section>
 
-        {/* Neon Cloud Sync */}
-        <section className="space-y-2 pt-3 border-t border-[#E6DEC8]">
-          <div className="flex items-center gap-2 font-tech text-xs font-bold uppercase text-[#1C1814]">
-            <Cloud className="w-4 h-4 text-[#2F5D50]" />
-            Cross-Device Cloud Sync (Neon Postgres)
+        {/* Cross-Device Auto-Sync */}
+        <section className="space-y-3 bg-[#F5F0E6] border border-[#D8CEBE] rounded-xl p-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 font-tech text-xs font-bold uppercase text-[#1C1814]">
+              <Cloud className="w-4 h-4 text-[#2F5D50]" />
+              Sync Across Phone &amp; Laptop
+            </div>
+            {syncKey && (
+              <span className="inline-flex items-center gap-1 font-tech text-[10px] px-2 py-0.5 rounded-full bg-[#2F5D50] text-white">
+                <CheckCircle2 className="w-3 h-3" />
+                {syncState === 'syncing' ? 'SYNCING…' : 'AUTO-SYNC ON'}
+              </span>
+            )}
           </div>
-          <p className="text-xs text-[#665B4F]">
-            Enter the same private passphrase on your laptop and phone to sync your library &amp; Taste Graph via Neon (once <code className="font-tech">DATABASE_URL</code> is connected in Vercel).
-          </p>
+
+          <ol className="text-xs text-[#4E453C] space-y-1 list-decimal list-inside">
+            <li>Pick any secret phrase you’ll remember (no account or email needed).</li>
+            <li>Enter that <strong>exact same phrase</strong> on your phone and laptop.</li>
+            <li>Your books, ratings, and Taste Graph will stay synced automatically.</li>
+          </ol>
+
           <div className="flex flex-col sm:flex-row gap-2">
             <input
               type="password"
               value={syncKeyInput}
               onChange={(e) => setSyncKeyInput(e.target.value)}
-              placeholder="Your private sync passphrase (6+ chars)"
-              className="flex-1 px-3 py-2 rounded-lg bg-[#F5F0E6] border border-[#D4C9B8] font-tech text-xs"
+              placeholder="e.g. my-secret-books-42"
+              className="flex-1 px-3 py-2 rounded-lg bg-[#FBF8F1] border border-[#D4C9B8] text-xs"
             />
-            <div className="flex gap-2">
-              <button
-                onClick={() => handleCloudAction('push')}
-                disabled={syncing}
-                className="px-3 py-2 rounded-lg bg-[#2F5D50] hover:bg-[#23473D] disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
-              >
-                Save to Cloud
-              </button>
-              <button
-                onClick={() => handleCloudAction('pull')}
-                disabled={syncing}
-                className="px-3 py-2 rounded-lg bg-[#EDE6D8] hover:bg-[#E2D8C5] border border-[#D4C9B8] text-xs font-semibold cursor-pointer"
-              >
-                Pull
-              </button>
-            </div>
+            <button
+              onClick={handleConnect}
+              disabled={syncing}
+              className="px-4 py-2 rounded-lg bg-[#2F5D50] hover:bg-[#23473D] disabled:opacity-50 text-white text-xs font-semibold cursor-pointer shrink-0"
+            >
+              {syncing ? 'Connecting…' : syncKey ? 'Switch Phrase' : 'Connect Sync'}
+            </button>
           </div>
+
+          {syncKey && (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-[#665B4F]">
+              <span>
+                {lastSyncedAt ? `Last synced at ${lastSyncedAt}` : 'Changes save automatically'}
+              </span>
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={async () => {
+                    setSyncing(true);
+                    try {
+                      await onManualSyncNow();
+                      setStatusMsg('Synced with cloud just now.');
+                    } catch (e) {
+                      setStatusMsg(e instanceof Error ? e.message : 'Sync failed.');
+                    } finally {
+                      setSyncing(false);
+                    }
+                  }}
+                  className="font-semibold text-[#2F5D50] hover:underline cursor-pointer"
+                >
+                  Sync Now
+                </button>
+                <button
+                  onClick={() => {
+                    onDisconnectSync();
+                    setSyncKeyInput('');
+                    setStatusMsg('Disconnected cloud sync on this device.');
+                  }}
+                  className="text-[#9A3412] hover:underline cursor-pointer"
+                >
+                  Disconnect
+                </button>
+              </div>
+            </div>
+          )}
         </section>
 
         {/* Backup & Transfer */}

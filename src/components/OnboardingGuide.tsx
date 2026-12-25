@@ -42,7 +42,7 @@ const STEPS = [
     bullets: [
       'Use Library & Reviews to track Listening, Queued, Unread Recs, Finished, and your separate Work / Kindle shelf.',
       'Optional: drop a Gemini API key into Settings (gear icon) to unlock Discover 4 New Picks and Paste-to-Import for future chats.',
-      'On your phone: open your public Vercel link and tap Share → Add to Home Screen to install FolioFreq as an app.',
+      'To sync between your phone & laptop: tap the Cloud Sync button in the top bar, pick one secret phrase, and enter that same phrase on your other device—everything auto-syncs from there.',
     ],
     tab: 'library' as const,
   },

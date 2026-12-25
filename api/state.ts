@@ -1,5 +1,7 @@
 import { neon } from '@neondatabase/serverless';
 
+declare const process: { env: Record<string, string | undefined> };
+
 interface VercelRequest {
   method?: string;
   query: Record<string, string | string[] | undefined>;

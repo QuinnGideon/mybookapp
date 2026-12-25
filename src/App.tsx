@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Radio, Network, Library, Settings, Plus, HelpCircle } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Radio, Network, Library, Settings, Plus, HelpCircle, Cloud } from 'lucide-react';
 import { useTasteStore } from './store/useTasteStore';
 import { rankRecommendations } from './engine/tasteEngine';
 import { ListeningDeck } from './components/ListeningDeck';
@@ -17,6 +17,7 @@ import type { BookItem } from './types';
 
 type ActiveTab = 'deck' | 'graph' | 'library';
 const ONBOARDED_KEY = 'foliofreq_onboarded_v1';
+const SYNC_KEY_STORAGE = 'foliofreq_sync_key';
 
 export default function App() {
   const {
@@ -51,6 +52,18 @@ export default function App() {
   const [isDiscovering, setIsDiscovering] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
 
+  // Automatic Cross-Device Cloud Sync state
+  const [syncKey, setSyncKey] = useState<string>(() => {
+    try {
+      return localStorage.getItem(SYNC_KEY_STORAGE) ?? '';
+    } catch {
+      return '';
+    }
+  });
+  const [syncState, setSyncState] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const skipNextAutoPush = useRef(true);
+
   const closeOnboarding = () => {
     setShowOnboarding(false);
     try {
@@ -60,12 +73,13 @@ export default function App() {
     }
   };
 
-  const handleCloudPush = async (syncKey: string) => {
+  const pushStateToCloud = async (key: string) => {
+    setSyncState('syncing');
     const res = await fetch('/api/state', {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
-        'x-foliofreq-sync-key': syncKey,
+        'x-foliofreq-sync-key': key,
       },
       body: JSON.stringify({
         books,
@@ -74,20 +88,80 @@ export default function App() {
       }),
     });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || `Sync failed (${res.status})`);
+    if (!res.ok) {
+      setSyncState('error');
+      throw new Error(data.error || `Sync failed (${res.status})`);
+    }
+    setSyncState('synced');
+    setLastSyncedAt(new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
   };
 
-  const handleCloudPull = async (syncKey: string) => {
+  const pullStateFromCloud = async (key: string): Promise<boolean> => {
+    setSyncState('syncing');
     const res = await fetch('/api/state', {
       method: 'GET',
-      headers: { 'x-foliofreq-sync-key': syncKey },
+      headers: { 'x-foliofreq-sync-key': key },
     });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || `Pull failed (${res.status})`);
-    if (!data.found || !data.payload) return false;
+    if (!res.ok) {
+      setSyncState('error');
+      throw new Error(data.error || `Pull failed (${res.status})`);
+    }
+    if (!data.found || !data.payload) {
+      setSyncState('idle');
+      return false;
+    }
+    skipNextAutoPush.current = true;
     const imported = importBackup(JSON.stringify(data.payload));
-    if (!imported.ok) throw new Error(imported.error || 'Failed to apply cloud data');
+    if (!imported.ok) {
+      setSyncState('error');
+      throw new Error(imported.error || 'Failed to apply cloud data');
+    }
+    setSyncState('synced');
+    setLastSyncedAt(new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
     return true;
+  };
+
+  // Auto-pull once on app launch if sync is already connected
+  useEffect(() => {
+    if (!syncKey) return;
+    pullStateFromCloud(syncKey).catch(() => {
+      // Stay usable offline even if network is unavailable
+      setSyncState('idle');
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Auto-push (debounced 1.5s) whenever library/influences/settings change while connected
+  useEffect(() => {
+    if (!syncKey) return;
+    if (skipNextAutoPush.current) {
+      skipNextAutoPush.current = false;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      pushStateToCloud(syncKey).catch(() => {
+        setSyncState('error');
+      });
+    }, 1500);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [books, influences, settings, syncKey]);
+
+  const handleConnectSync = async (newKey: string): Promise<'pulled' | 'pushed'> => {
+    const found = await pullStateFromCloud(newKey);
+    localStorage.setItem(SYNC_KEY_STORAGE, newKey);
+    setSyncKey(newKey);
+    if (found) return 'pulled';
+    await pushStateToCloud(newKey);
+    return 'pushed';
+  };
+
+  const handleDisconnectSync = () => {
+    localStorage.removeItem(SYNC_KEY_STORAGE);
+    setSyncKey('');
+    setSyncState('idle');
+    setLastSyncedAt(null);
   };
 
   const rankedBooks = useMemo(
@@ -190,6 +264,20 @@ export default function App() {
               className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#C2410C] hover:bg-[#9A3412] text-white text-xs font-semibold transition cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" /> Add Influence
+            </button>
+            <button
+              onClick={() => setShowSettings(true)}
+              title={syncKey ? 'Cloud auto-sync is active' : 'Set up phone & laptop sync'}
+              className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 ${
+                syncKey
+                  ? 'bg-[#2F5D50]/10 border-[#2F5D50]/40 text-[#2F5D50]'
+                  : 'bg-[#EDE6D8] hover:bg-[#E2D8C5] border-[#D8CEBE] text-[#4E453C]'
+              }`}
+            >
+              <Cloud className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">
+                {syncKey ? (syncState === 'syncing' ? 'Syncing…' : 'Synced') : 'Sync'}
+              </span>
             </button>
             <button
               onClick={() => setShowOnboarding(true)}
@@ -320,13 +408,17 @@ export default function App() {
       {showSettings && (
         <SettingsModal
           settings={settings}
+          syncKey={syncKey}
+          syncState={syncState}
+          lastSyncedAt={lastSyncedAt}
           onUpdateSettings={updateSettings}
           onExportBackup={exportBackup}
           onImportBackup={importBackup}
           onResetToSeed={resetToSeed}
           onImportChatWithAI={handleImportChatWithAI}
-          onCloudPush={handleCloudPush}
-          onCloudPull={handleCloudPull}
+          onConnectSync={handleConnectSync}
+          onDisconnectSync={handleDisconnectSync}
+          onManualSyncNow={() => pushStateToCloud(syncKey)}
           onClose={() => setShowSettings(false)}
         />
       )}
