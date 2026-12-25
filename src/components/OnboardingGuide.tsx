@@ -42,7 +42,7 @@ const STEPS = [
     bullets: [
       'Use My Books to track what you’re listening to, what’s finished, and your separate Work & Nonfiction shelf.',
       'Tap Sync in the top bar and pick one secret phrase to keep your phone and laptop synced automatically.',
-      'Want brand-new suggestions? Add an optional Gemini API key in Settings to unlock “Find 4 New Books.”',
+      'Tap “Find 4 New Books” anytime to discover fresh audiobooks tailored to your taste, or import your Libby history in Settings.',
     ],
     tab: 'library' as const,
   },

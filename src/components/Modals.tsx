@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, Star, Sparkles, Download, Upload, RotateCcw, KeyRound, Smartphone, Cloud, CheckCircle2, BookMarked } from 'lucide-react';
+import { checkServerAiConfigured } from '../services/geminiService';
 import {
   TRAIT_LABELS,
   type AppSettings,
@@ -492,11 +493,16 @@ export const SettingsModal: React.FC<{
   onClose,
 }) => {
   const [apiKeyInput, setApiKeyInput] = useState(settings.geminiApiKey);
+  const [serverAiReady, setServerAiReady] = useState<boolean>(true);
   const [syncKeyInput, setSyncKeyInput] = useState(syncKey);
   const [syncing, setSyncing] = useState(false);
   const [chatPaste, setChatPaste] = useState('');
   const [importing, setImporting] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    checkServerAiConfigured().then(setServerAiReady);
+  }, []);
 
   const handleSaveKey = () => {
     onUpdateSettings({ geminiApiKey: apiKeyInput.trim() });
@@ -587,56 +593,7 @@ export const SettingsModal: React.FC<{
           </div>
         )}
 
-        {/* Optional Gemini API Key */}
-        <section className="space-y-2">
-          <div className="flex items-center gap-2 font-tech text-xs font-bold uppercase text-[#1C1814]">
-            <KeyRound className="w-4 h-4 text-[#C2410C]" />
-            Optional Gemini API Key (Local-Only)
-          </div>
-          <p className="text-xs text-[#665B4F]">
-            Stored only in this browser’s <code className="font-tech">localStorage</code>. Enables{' '}
-            <strong>Discover 4 New Picks</strong> and <strong>Paste-to-Import</strong> below.
-          </p>
-          <div className="flex gap-2">
-            <input
-              type="password"
-              value={apiKeyInput}
-              onChange={(e) => setApiKeyInput(e.target.value)}
-              placeholder="AIzaSy..."
-              className="flex-1 px-3 py-2 rounded-lg bg-[#F5F0E6] border border-[#D4C9B8] font-tech text-xs"
-            />
-            <button
-              onClick={handleSaveKey}
-              className="px-3.5 py-2 rounded-lg bg-[#1C1814] text-[#F5F0E6] text-xs font-semibold cursor-pointer"
-            >
-              Save Key
-            </button>
-          </div>
-        </section>
-
-        {/* Paste Chat to Import */}
-        <section className="space-y-2 pt-3 border-t border-[#E6DEC8]">
-          <div className="flex items-center gap-2 font-tech text-xs font-bold uppercase text-[#1C1814]">
-            <Sparkles className="w-4 h-4 text-[#C2410C]" />
-            Paste Future Chat / Book List to Import
-          </div>
-          <textarea
-            rows={3}
-            value={chatPaste}
-            onChange={(e) => setChatPaste(e.target.value)}
-            placeholder="Paste a Gemini/Claude conversation or list of movies & books you loved..."
-            className="w-full px-3 py-2 rounded-lg bg-[#F5F0E6] border border-[#D4C9B8] text-xs"
-          />
-          <button
-            onClick={handleChatImport}
-            disabled={importing || !chatPaste.trim()}
-            className="px-3.5 py-2 rounded-lg bg-[#C2410C] hover:bg-[#9A3412] disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
-          >
-            {importing ? 'Extracting Titles…' : 'Extract & Add to Taste Graph'}
-          </button>
-        </section>
-
-        {/* Cross-Device Auto-Sync */}
+        {/* Cross-Device Auto-Sync (Hero in Settings) */}
         <section className="space-y-3 bg-[#F5F0E6] border border-[#D8CEBE] rounded-xl p-4">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 font-tech text-xs font-bold uppercase text-[#1C1814]">
@@ -654,7 +611,7 @@ export const SettingsModal: React.FC<{
           <ol className="text-xs text-[#4E453C] space-y-1 list-decimal list-inside">
             <li>Pick any secret phrase you’ll remember (no account or email needed).</li>
             <li>Enter that <strong>exact same phrase</strong> on your phone and laptop.</li>
-            <li>Your books, ratings, and Taste Graph will stay synced automatically.</li>
+            <li>Your books, ratings, and taste profile will stay synced automatically.</li>
           </ol>
 
           <div className="flex flex-col sm:flex-row gap-2">
@@ -725,6 +682,63 @@ export const SettingsModal: React.FC<{
             <input type="file" accept=".csv,text/csv" onChange={handleLibbyFile} className="hidden" />
           </label>
         </section>
+
+        {/* Paste Chat to Import */}
+        <section className="space-y-2 pt-3 border-t border-[#E6DEC8]">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 font-tech text-xs font-bold uppercase text-[#1C1814]">
+              <Sparkles className="w-4 h-4 text-[#C2410C]" />
+              Paste Chat or Book List to Import
+            </div>
+            {serverAiReady && (
+              <span className="font-tech text-[10px] px-2 py-0.5 rounded-full bg-[#2F5D50]/15 text-[#2F5D50] font-semibold">
+                AI READY
+              </span>
+            )}
+          </div>
+          <textarea
+            rows={3}
+            value={chatPaste}
+            onChange={(e) => setChatPaste(e.target.value)}
+            placeholder="Paste a Gemini/Claude conversation or list of movies & books you loved..."
+            className="w-full px-3 py-2 rounded-lg bg-[#F5F0E6] border border-[#D4C9B8] text-xs"
+          />
+          <button
+            onClick={handleChatImport}
+            disabled={importing || !chatPaste.trim()}
+            className="px-3.5 py-2 rounded-lg bg-[#1C1814] hover:bg-[#322B24] disabled:opacity-50 text-[#F5F0E6] text-xs font-semibold cursor-pointer"
+          >
+            {importing ? 'Extracting Titles…' : 'Extract & Add to Library'}
+          </button>
+        </section>
+
+        {/* Only show manual Gemini API key input if server key is NOT configured */}
+        {!serverAiReady && (
+          <section className="space-y-2 pt-3 border-t border-[#E6DEC8]">
+            <div className="flex items-center gap-2 font-tech text-xs font-bold uppercase text-[#1C1814]">
+              <KeyRound className="w-4 h-4 text-[#C2410C]" />
+              Optional Gemini API Key (Local Fallback)
+            </div>
+            <p className="text-xs text-[#665B4F]">
+              Stored only in this browser. Enables <strong>Find 4 New Books</strong> and <strong>Paste-to-Import</strong>.
+            </p>
+            <div className="flex gap-2">
+              <input
+                type="password"
+                value={apiKeyInput}
+                onChange={(e) => setApiKeyInput(e.target.value)}
+                placeholder="AIzaSy..."
+                className="flex-1 px-3 py-2 rounded-lg bg-[#F5F0E6] border border-[#D4C9B8] font-tech text-xs"
+              />
+              <button
+                onClick={handleSaveKey}
+                className="px-3.5 py-2 rounded-lg bg-[#1C1814] text-[#F5F0E6] text-xs font-semibold cursor-pointer"
+              >
+                Save Key
+              </button>
+            </div>
+          </section>
+        )}
 
         {/* Backup & Transfer */}
         <section className="space-y-2.5 pt-3 border-t border-[#E6DEC8]">
