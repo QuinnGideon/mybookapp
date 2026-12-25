@@ -13,6 +13,7 @@ import {
   SettingsModal,
 } from './components/Modals';
 import { discoverNewRecommendations, importFromChatText } from './services/geminiService';
+import { parseLibbyTimelineCsv } from './utils/libbyCsv';
 import type { BookItem } from './types';
 
 type ActiveTab = 'deck' | 'graph' | 'library';
@@ -206,6 +207,15 @@ export default function App() {
       addInfluence(inf);
     }
     return { booksAdded: res.books.length, influencesAdded: res.influences.length };
+  };
+
+  const handleImportLibbyCsv = (csvText: string) => {
+    const res = parseLibbyTimelineCsv(csvText, books);
+    if (res.newBooks.length > 0) addBooks(res.newBooks);
+    for (const upd of res.statusUpdates) {
+      updateBookStatus(upd.id, upd.status);
+    }
+    return { newCount: res.newBooks.length, updatedCount: res.statusUpdates.length };
   };
 
   return (
@@ -415,6 +425,7 @@ export default function App() {
           onImportBackup={importBackup}
           onResetToSeed={resetToSeed}
           onImportChatWithAI={handleImportChatWithAI}
+          onImportLibbyCsv={handleImportLibbyCsv}
           onConnectSync={handleConnectSync}
           onDisconnectSync={handleDisconnectSync}
           onManualSyncNow={() => pushStateToCloud(syncKey)}

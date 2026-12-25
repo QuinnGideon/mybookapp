@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, Star, Sparkles, Download, Upload, RotateCcw, KeyRound, Smartphone, Cloud, CheckCircle2 } from 'lucide-react';
+import { X, Star, Sparkles, Download, Upload, RotateCcw, KeyRound, Smartphone, Cloud, CheckCircle2, BookMarked } from 'lucide-react';
 import {
   TRAIT_LABELS,
   type AppSettings,
@@ -470,6 +470,7 @@ export const SettingsModal: React.FC<{
   onImportBackup: (json: string) => { ok: boolean; error?: string };
   onResetToSeed: () => void;
   onImportChatWithAI: (rawText: string) => Promise<{ booksAdded: number; influencesAdded: number }>;
+  onImportLibbyCsv: (csvText: string) => { newCount: number; updatedCount: number };
   onConnectSync: (syncKey: string) => Promise<'pulled' | 'pushed'>;
   onDisconnectSync: () => void;
   onManualSyncNow: () => Promise<void>;
@@ -484,6 +485,7 @@ export const SettingsModal: React.FC<{
   onImportBackup,
   onResetToSeed,
   onImportChatWithAI,
+  onImportLibbyCsv,
   onConnectSync,
   onDisconnectSync,
   onManualSyncNow,
@@ -549,6 +551,24 @@ export const SettingsModal: React.FC<{
       setStatusMsg(result.ok ? 'Backup restored successfully!' : result.error ?? 'Import failed.');
     };
     reader.readAsText(file);
+  };
+
+  const handleLibbyFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const res = onImportLibbyCsv(String(reader.result ?? ''));
+        setStatusMsg(
+          `Libby import complete: added ${res.newCount} new book(s) and updated ${res.updatedCount} existing book(s).`
+        );
+      } catch (err) {
+        setStatusMsg(err instanceof Error ? err.message : 'Could not read Libby CSV.');
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
   };
 
   return (
@@ -689,6 +709,21 @@ export const SettingsModal: React.FC<{
               </div>
             </div>
           )}
+        </section>
+
+        {/* Import from Libby */}
+        <section className="space-y-2.5 pt-3 border-t border-[#E6DEC8]">
+          <div className="flex items-center gap-2 font-tech text-xs font-bold uppercase text-[#1C1814]">
+            <BookMarked className="w-4 h-4 text-[#C2410C]" />
+            Import from Libby (Timeline CSV)
+          </div>
+          <p className="text-xs text-[#665B4F] leading-relaxed">
+            In Libby: tap <strong>Shelf → Timeline → Actions → Export Timeline → Spreadsheet</strong>, then pick that CSV file here to sync your borrows, returns, and holds without duplicates.
+          </p>
+          <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#C2410C] hover:bg-[#9A3412] text-white text-xs font-semibold cursor-pointer">
+            <Upload className="w-3.5 h-3.5" /> Choose Libby CSV
+            <input type="file" accept=".csv,text/csv" onChange={handleLibbyFile} className="hidden" />
+          </label>
         </section>
 
         {/* Backup & Transfer */}

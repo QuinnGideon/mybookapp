@@ -7,8 +7,10 @@ import {
   Search,
   Edit3,
   Briefcase,
+  ExternalLink,
 } from 'lucide-react';
 import type { BookItem, BookStatus } from '../types';
+import { getLibbySearchUrl } from '../utils/libbyCsv';
 
 interface LibraryViewProps {
   books: BookItem[];
@@ -177,13 +179,26 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 <option value="skipped">Passed / Skipped</option>
               </select>
 
-              <button
-                onClick={() => onOpenReviewModal(book)}
-                className="text-xs font-semibold text-[#C2410C] hover:text-[#9A3412] flex items-center gap-1 cursor-pointer"
-              >
-                <Edit3 className="w-3.5 h-3.5" />
-                {book.userReview ? 'Edit Review' : 'Rate & Review'}
-              </button>
+              <div className="flex items-center gap-3">
+                {book.status !== 'finished' && (
+                  <a
+                    href={getLibbySearchUrl(book.title, book.author)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs font-medium text-[#2F5D50] hover:underline flex items-center gap-1"
+                  >
+                    <ExternalLink className="w-3 h-3" />
+                    Libby
+                  </a>
+                )}
+                <button
+                  onClick={() => onOpenReviewModal(book)}
+                  className="text-xs font-semibold text-[#C2410C] hover:text-[#9A3412] flex items-center gap-1 cursor-pointer"
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                  {book.userReview ? 'Edit Review' : 'Rate & Review'}
+                </button>
+              </div>
             </div>
           </div>
         ))}

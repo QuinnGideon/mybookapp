@@ -10,9 +10,11 @@ import {
   Plus,
   SlidersHorizontal,
   Radio,
+  ExternalLink,
 } from 'lucide-react';
 import type { AppSettings, BookItem, BookStatus, InfluenceItem, RankedBook } from '../types';
 import { getDialModeLabel } from '../engine/tasteEngine';
+import { getLibbySearchUrl } from '../utils/libbyCsv';
 
 interface ListeningDeckProps {
   rankedBooks: RankedBook[];
@@ -419,9 +421,18 @@ export const ListeningDeck: React.FC<ListeningDeckProps> = ({
                     className="px-3 py-2 rounded-lg bg-[#EDE6D8] hover:bg-[#E2D8C5] text-[#1C1814] text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 border border-[#D4C9B8]"
                   >
                     <Bookmark className="w-3.5 h-3.5" />
-                    Queue Next
+                    Save Next
                   </button>
                 )}
+                <a
+                  href={getLibbySearchUrl(activeRanked.book.title, activeRanked.book.author)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-2 rounded-lg bg-[#F5F0E6] hover:bg-[#EDE6D8] text-[#1C1814] text-xs font-semibold transition flex items-center gap-1.5 border border-[#D4C9B8]"
+                >
+                  <ExternalLink className="w-3.5 h-3.5 text-[#C2410C]" />
+                  Find in Libby
+                </a>
                 <button
                   onClick={() => {
                     onUpdateBookStatus(activeRanked.book.id, 'skipped');
