@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, Star, Sparkles, Download, Upload, RotateCcw, KeyRound, Smartphone } from 'lucide-react';
+import { X, Star, Sparkles, Download, Upload, RotateCcw, KeyRound, Smartphone, Cloud } from 'lucide-react';
 import {
   TRAIT_LABELS,
   type AppSettings,
@@ -467,6 +467,8 @@ export const SettingsModal: React.FC<{
   onImportBackup: (json: string) => { ok: boolean; error?: string };
   onResetToSeed: () => void;
   onImportChatWithAI: (rawText: string) => Promise<{ booksAdded: number; influencesAdded: number }>;
+  onCloudPush: (syncKey: string) => Promise<void>;
+  onCloudPull: (syncKey: string) => Promise<boolean>;
   onClose: () => void;
 }> = ({
   settings,
@@ -475,9 +477,13 @@ export const SettingsModal: React.FC<{
   onImportBackup,
   onResetToSeed,
   onImportChatWithAI,
+  onCloudPush,
+  onCloudPull,
   onClose,
 }) => {
   const [apiKeyInput, setApiKeyInput] = useState(settings.geminiApiKey);
+  const [syncKeyInput, setSyncKeyInput] = useState(() => localStorage.getItem('foliofreq_sync_key') ?? '');
+  const [syncing, setSyncing] = useState(false);
   const [chatPaste, setChatPaste] = useState('');
   const [importing, setImporting] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -485,6 +491,34 @@ export const SettingsModal: React.FC<{
   const handleSaveKey = () => {
     onUpdateSettings({ geminiApiKey: apiKeyInput.trim() });
     setStatusMsg('Gemini API key saved locally in your browser.');
+  };
+
+  const handleCloudAction = async (mode: 'push' | 'pull') => {
+    const key = syncKeyInput.trim();
+    if (key.length < 6) {
+      setStatusMsg('Enter a private Sync Passphrase (at least 6 characters) to sync across devices.');
+      return;
+    }
+    localStorage.setItem('foliofreq_sync_key', key);
+    setSyncing(true);
+    setStatusMsg(null);
+    try {
+      if (mode === 'push') {
+        await onCloudPush(key);
+        setStatusMsg('Saved to Neon cloud! Use the same passphrase on your phone to pull it.');
+      } else {
+        const found = await onCloudPull(key);
+        setStatusMsg(
+          found
+            ? 'Pulled latest Taste Graph from Neon cloud!'
+            : 'No cloud backup found for that passphrase yet—tap Save to Cloud first.'
+        );
+      }
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : 'Cloud sync failed.');
+    } finally {
+      setSyncing(false);
+    }
   };
 
   const handleChatImport = async () => {
@@ -582,6 +616,42 @@ export const SettingsModal: React.FC<{
           >
             {importing ? 'Extracting Titles…' : 'Extract & Add to Taste Graph'}
           </button>
+        </section>
+
+        {/* Neon Cloud Sync */}
+        <section className="space-y-2 pt-3 border-t border-[#E6DEC8]">
+          <div className="flex items-center gap-2 font-tech text-xs font-bold uppercase text-[#1C1814]">
+            <Cloud className="w-4 h-4 text-[#2F5D50]" />
+            Cross-Device Cloud Sync (Neon Postgres)
+          </div>
+          <p className="text-xs text-[#665B4F]">
+            Enter the same private passphrase on your laptop and phone to sync your library &amp; Taste Graph via Neon (once <code className="font-tech">DATABASE_URL</code> is connected in Vercel).
+          </p>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="password"
+              value={syncKeyInput}
+              onChange={(e) => setSyncKeyInput(e.target.value)}
+              placeholder="Your private sync passphrase (6+ chars)"
+              className="flex-1 px-3 py-2 rounded-lg bg-[#F5F0E6] border border-[#D4C9B8] font-tech text-xs"
+            />
+            <div className="flex gap-2">
+              <button
+                onClick={() => handleCloudAction('push')}
+                disabled={syncing}
+                className="px-3 py-2 rounded-lg bg-[#2F5D50] hover:bg-[#23473D] disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
+              >
+                Save to Cloud
+              </button>
+              <button
+                onClick={() => handleCloudAction('pull')}
+                disabled={syncing}
+                className="px-3 py-2 rounded-lg bg-[#EDE6D8] hover:bg-[#E2D8C5] border border-[#D4C9B8] text-xs font-semibold cursor-pointer"
+              >
+                Pull
+              </button>
+            </div>
+          </div>
         </section>
 
         {/* Backup & Transfer */}

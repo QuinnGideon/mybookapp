@@ -2,7 +2,8 @@ import { useEffect, useState, useCallback } from 'react';
 import { SEED_BOOKS, SEED_INFLUENCES } from '../data/seedData';
 import type { AppSettings, BookItem, BookStatus, InfluenceItem } from '../types';
 
-const STORAGE_KEY = 'foliofreq_state_v1';
+const STORAGE_KEY = 'foliofreq_state_v2';
+const LEGACY_KEY = 'foliofreq_state_v1';
 
 const DEFAULT_SETTINGS: AppSettings = {
   exploreLevel: 22, // Starts leaning Exploit (78% Exploit / 22% Explore)
@@ -21,10 +22,21 @@ function loadState(): PersistedState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
+      // Carry over any saved Gemini API key from v1 if present
+      let legacyApiKey = '';
+      try {
+        const legacy = localStorage.getItem(LEGACY_KEY);
+        if (legacy) {
+          const parsedLegacy = JSON.parse(legacy) as Partial<PersistedState>;
+          legacyApiKey = parsedLegacy.settings?.geminiApiKey ?? '';
+        }
+      } catch {
+        // ignore
+      }
       return {
         books: SEED_BOOKS,
         influences: SEED_INFLUENCES,
-        settings: DEFAULT_SETTINGS,
+        settings: { ...DEFAULT_SETTINGS, geminiApiKey: legacyApiKey },
       };
     }
     const parsed = JSON.parse(raw) as Partial<PersistedState>;

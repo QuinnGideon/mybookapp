@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
-import { Radio, Network, Library, Settings, Plus } from 'lucide-react';
+import { Radio, Network, Library, Settings, Plus, HelpCircle } from 'lucide-react';
 import { useTasteStore } from './store/useTasteStore';
 import { rankRecommendations } from './engine/tasteEngine';
 import { ListeningDeck } from './components/ListeningDeck';
 import { TasteGraphView } from './components/TasteGraphView';
 import { LibraryView } from './components/LibraryView';
+import { OnboardingGuide } from './components/OnboardingGuide';
 import {
   AddBookModal,
   AddInfluenceModal,
@@ -15,6 +16,7 @@ import { discoverNewRecommendations, importFromChatText } from './services/gemin
 import type { BookItem } from './types';
 
 type ActiveTab = 'deck' | 'graph' | 'library';
+const ONBOARDED_KEY = 'foliofreq_onboarded_v1';
 
 export default function App() {
   const {
@@ -34,6 +36,13 @@ export default function App() {
   } = useTasteStore();
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('deck');
+  const [showOnboarding, setShowOnboarding] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(ONBOARDED_KEY) !== '1';
+    } catch {
+      return false;
+    }
+  });
   const [showAddInfluence, setShowAddInfluence] = useState(false);
   const [showAddBook, setShowAddBook] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -41,6 +50,45 @@ export default function App() {
 
   const [isDiscovering, setIsDiscovering] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
+
+  const closeOnboarding = () => {
+    setShowOnboarding(false);
+    try {
+      localStorage.setItem(ONBOARDED_KEY, '1');
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleCloudPush = async (syncKey: string) => {
+    const res = await fetch('/api/state', {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-foliofreq-sync-key': syncKey,
+      },
+      body: JSON.stringify({
+        books,
+        influences,
+        settings: { ...settings, geminiApiKey: '' },
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `Sync failed (${res.status})`);
+  };
+
+  const handleCloudPull = async (syncKey: string) => {
+    const res = await fetch('/api/state', {
+      method: 'GET',
+      headers: { 'x-foliofreq-sync-key': syncKey },
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `Pull failed (${res.status})`);
+    if (!data.found || !data.payload) return false;
+    const imported = importBackup(JSON.stringify(data.payload));
+    if (!imported.ok) throw new Error(imported.error || 'Failed to apply cloud data');
+    return true;
+  };
 
   const rankedBooks = useMemo(
     () => rankRecommendations(books, influences, settings),
@@ -144,6 +192,14 @@ export default function App() {
               <Plus className="w-3.5 h-3.5" /> Add Influence
             </button>
             <button
+              onClick={() => setShowOnboarding(true)}
+              aria-label="How FolioFreq works"
+              title="How it works"
+              className="p-2 rounded-lg bg-[#EDE6D8] hover:bg-[#E2D8C5] border border-[#D8CEBE] text-[#1C1814] transition cursor-pointer"
+            >
+              <HelpCircle className="w-4 h-4" />
+            </button>
+            <button
               onClick={() => setShowSettings(true)}
               aria-label="Open Settings"
               className="p-2 rounded-lg bg-[#EDE6D8] hover:bg-[#E2D8C5] border border-[#D8CEBE] text-[#1C1814] transition cursor-pointer relative"
@@ -226,6 +282,13 @@ export default function App() {
       </nav>
 
       {/* Modals */}
+      {showOnboarding && (
+        <OnboardingGuide
+          onClose={closeOnboarding}
+          onJumpToTab={(tab) => setActiveTab(tab)}
+        />
+      )}
+
       {showAddInfluence && (
         <AddInfluenceModal
           onClose={() => setShowAddInfluence(false)}
@@ -262,6 +325,8 @@ export default function App() {
           onImportBackup={importBackup}
           onResetToSeed={resetToSeed}
           onImportChatWithAI={handleImportChatWithAI}
+          onCloudPush={handleCloudPush}
+          onCloudPull={handleCloudPull}
           onClose={() => setShowSettings(false)}
         />
       )}
