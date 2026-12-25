@@ -8,15 +8,28 @@ import {
   Edit3,
   Briefcase,
   ExternalLink,
+  Sparkles,
 } from 'lucide-react';
 import type { BookItem, BookStatus } from '../types';
 import { getLibbySearchUrl } from '../utils/libbyCsv';
+
+export function needsSummary(book: BookItem): boolean {
+  const p = (book.pitch ?? '').trim().toLowerCase();
+  return (
+    !p ||
+    p.startsWith('imported from') ||
+    p.startsWith('added manually') ||
+    p.length < 35
+  );
+}
 
 interface LibraryViewProps {
   books: BookItem[];
   onUpdateBookStatus: (id: string, status: BookStatus) => void;
   onOpenReviewModal: (book: BookItem) => void;
   onOpenAddBook: () => void;
+  onFillSummaries: (targetBooks: BookItem[]) => Promise<void>;
+  isFillingSummaries: boolean;
 }
 
 type LibraryTab = 'finished' | 'unread' | 'active' | 'skipped' | 'work';
@@ -26,9 +39,17 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onUpdateBookStatus,
   onOpenReviewModal,
   onOpenAddBook,
+  onFillSummaries,
+  isFillingSummaries,
 }) => {
   const [tab, setTab] = useState<LibraryTab>('finished');
   const [query, setQuery] = useState('');
+  const [loadingBookId, setLoadingBookId] = useState<string | null>(null);
+
+  const booksMissingSummaries = useMemo(
+    () => books.filter((b) => needsSummary(b)),
+    [books]
+  );
 
   const counts = useMemo(() => {
     const leisure = books.filter((b) => b.shelf === 'leisure');
@@ -93,12 +114,28 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           ))}
         </div>
 
-        <button
-          onClick={onOpenAddBook}
-          className="px-3.5 py-2 rounded-lg bg-[#C2410C] hover:bg-[#9A3412] text-white text-xs font-semibold transition cursor-pointer flex items-center justify-center gap-1.5 shrink-0"
-        >
-          <Plus className="w-3.5 h-3.5" /> Add Book
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          {booksMissingSummaries.length > 0 && (
+            <button
+              onClick={() => onFillSummaries(booksMissingSummaries)}
+              disabled={isFillingSummaries}
+              className="px-3 py-2 rounded-lg bg-[#1C1814] hover:bg-[#322B24] disabled:opacity-60 text-[#F5F0E6] text-xs font-semibold transition cursor-pointer flex items-center justify-center gap-1.5"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#F59E0B]" />
+              {isFillingSummaries
+                ? 'Adding Summaries…'
+                : `Fill ${booksMissingSummaries.length} Missing ${
+                    booksMissingSummaries.length === 1 ? 'Summary' : 'Summaries'
+                  }`}
+            </button>
+          )}
+          <button
+            onClick={onOpenAddBook}
+            className="px-3.5 py-2 rounded-lg bg-[#C2410C] hover:bg-[#9A3412] text-white text-xs font-semibold transition cursor-pointer flex items-center justify-center gap-1.5"
+          >
+            <Plus className="w-3.5 h-3.5" /> Add Book
+          </button>
+        </div>
       </div>
 
       {/* Search */}
@@ -156,12 +193,34 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 ) : null}
               </div>
 
-              {book.userReview ? (
-                <p className="font-editorial text-xs italic text-[#3A3128] bg-[#F5F0E6] rounded-lg p-2.5 border-l-2 border-[#2F5D50]">
+              {/* Always show plot summary so you immediately remember which book this is */}
+              {needsSummary(book) ? (
+                <div className="flex items-center justify-between gap-2 bg-[#F5F0E6] border border-dashed border-[#D4C9B8] rounded-lg px-3 py-2">
+                  <span className="text-xs text-[#8C7B6B] italic">No plot summary yet</span>
+                  <button
+                    onClick={async () => {
+                      setLoadingBookId(book.id);
+                      try {
+                        await onFillSummaries([book]);
+                      } finally {
+                        setLoadingBookId(null);
+                      }
+                    }}
+                    disabled={loadingBookId === book.id || isFillingSummaries}
+                    className="text-xs font-semibold text-[#C2410C] hover:underline flex items-center gap-1 cursor-pointer disabled:opacity-50 shrink-0"
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    {loadingBookId === book.id ? 'Loading…' : 'Get Summary'}
+                  </button>
+                </div>
+              ) : (
+                <p className="text-xs text-[#4E453C] leading-relaxed">{book.pitch}</p>
+              )}
+
+              {book.userReview && (
+                <p className="font-editorial text-xs italic text-[#2F2821] bg-[#F5F0E6] rounded-lg p-2.5 border-l-2 border-[#2F5D50]">
                   “{book.userReview}”
                 </p>
-              ) : (
-                <p className="text-xs text-[#665B4F] leading-relaxed">{book.pitch}</p>
               )}
             </div>
 

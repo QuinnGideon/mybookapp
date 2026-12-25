@@ -380,24 +380,67 @@ export const ReviewModal: React.FC<{
   book: BookItem;
   onClose: () => void;
   onSave: (bookId: string, rating: number, review: string, markFinished: boolean) => void;
-}> = ({ book, onClose, onSave }) => {
+  onGetSummary?: (book: BookItem) => Promise<void>;
+}> = ({ book, onClose, onSave, onGetSummary }) => {
   const [rating, setRating] = useState<number>(book.userRating ?? 4.5);
   const [review, setReview] = useState<string>(book.userReview ?? '');
+  const [loadingSummary, setLoadingSummary] = useState(false);
+
+  const isPlaceholder =
+    !book.pitch ||
+    book.pitch.toLowerCase().startsWith('imported from') ||
+    book.pitch.toLowerCase().startsWith('added manually') ||
+    book.pitch.length < 35;
 
   return (
     <div className="fixed inset-0 z-50 bg-[#1C1814]/60 backdrop-blur-[2px] flex items-center justify-center p-4">
-      <div className="bg-[#FBF8F1] border-2 border-[#1C1814] rounded-2xl w-full max-w-md p-5 space-y-4 shadow-[6px_6px_0_#1C1814]">
+      <div className="bg-[#FBF8F1] border-2 border-[#1C1814] rounded-2xl w-full max-w-md max-h-[90vh] overflow-y-auto p-5 space-y-4 shadow-[6px_6px_0_#1C1814]">
         <div className="flex items-start justify-between border-b border-[#D8CEBE] pb-3">
           <div>
             <div className="font-tech text-[10px] uppercase tracking-wider text-[#C2410C] font-bold">
-              Review &amp; Feed Taste Graph
+              Rate &amp; Review
             </div>
             <h3 className="font-editorial text-xl font-bold mt-0.5">{book.title}</h3>
-            <div className="text-xs text-[#665B4F]">{book.author}</div>
+            <div className="text-xs text-[#665B4F]">
+              {book.author}
+              {book.narrator ? ` · 🎧 ${book.narrator}` : ''}
+            </div>
           </div>
           <button onClick={onClose} className="p-1 text-[#665B4F] hover:text-[#1C1814] cursor-pointer">
             <X className="w-5 h-5" />
           </button>
+        </div>
+
+        {/* Memory-jogger plot summary right inside Rate & Review */}
+        <div className="bg-[#F5F0E6] border border-[#D8CEBE] rounded-xl p-3 space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-tech text-[10px] uppercase tracking-wider font-bold text-[#665B4F]">
+              Quick Refresher
+            </span>
+            {onGetSummary && (
+              <button
+                type="button"
+                disabled={loadingSummary}
+                onClick={async () => {
+                  setLoadingSummary(true);
+                  try {
+                    await onGetSummary(book);
+                  } finally {
+                    setLoadingSummary(false);
+                  }
+                }}
+                className="text-[11px] font-semibold text-[#C2410C] hover:underline flex items-center gap-1 cursor-pointer disabled:opacity-50"
+              >
+                <Sparkles className="w-3 h-3" />
+                {loadingSummary ? 'Loading…' : isPlaceholder ? 'Generate Summary' : 'Refresh'}
+              </button>
+            )}
+          </div>
+          <p className="text-xs text-[#3A3128] leading-relaxed">
+            {isPlaceholder
+              ? 'Tap “Generate Summary” for a quick 2-sentence reminder of what this book was about.'
+              : book.pitch}
+          </p>
         </div>
 
         <div className="space-y-3">

@@ -101,6 +101,21 @@ export function useTasteStore() {
     }));
   }, []);
 
+  const updateBooksBatch = useCallback(
+    (patches: Array<{ id: string; patch: Partial<BookItem> }>) => {
+      if (patches.length === 0) return;
+      const patchMap = new Map(patches.map((p) => [p.id, p.patch]));
+      setState((prev) => ({
+        ...prev,
+        books: prev.books.map((b) => {
+          const p = patchMap.get(b.id);
+          return p ? { ...b, ...p } : b;
+        }),
+      }));
+    },
+    []
+  );
+
   const addBooks = useCallback((newBooks: BookItem[]) => {
     setState((prev) => {
       const existingTitles = new Set(prev.books.map((b) => b.title.toLowerCase().trim()));
@@ -183,6 +198,7 @@ export function useTasteStore() {
     updateSettings,
     updateBookStatus,
     updateBookReview,
+    updateBooksBatch,
     addBooks,
     addInfluence,
     updateInfluenceWeight,

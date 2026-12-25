@@ -301,3 +301,59 @@ ${rawText.slice(0, 14000)}`;
 
   return { books, influences };
 }
+
+export async function generateBookSummaries(
+  apiKey: string,
+  targetBooks: BookItem[]
+): Promise<Array<{ id: string; patch: Partial<BookItem> }>> {
+  if (targetBooks.length === 0) return [];
+  const batch = targetBooks.slice(0, 20);
+  const listText = batch
+    .map((b) => `- id: "${b.id}" | title: "${b.title}" | author: "${b.author}"`)
+    .join('\n');
+
+  const prompt = `For each book below, write a crisp 2-sentence memory-jogger summary (who the protagonist is, the setting, and the central premise/hook—so a reader who finished it recently immediately remembers which book it is, without ruining the final twist). Also include the real audiobook narrator and approximate duration if known, and matching taste traits.
+STRICT RULE: Never use the word "vibe".
+
+BOOKS:
+${listText}
+
+Return ONLY a JSON array matching this exact schema:
+[
+  {
+    "id": "exact id from input",
+    "pitch": "2 crisp sentences summarizing the premise, characters, and central hook.",
+    "narrator": "Real audiobook narrator name or empty string",
+    "duration": "e.g. 11h 20m or empty string",
+    "traits": ["subset of: ${VALID_TRAITS.join(', ')}"]
+  }
+]`;
+
+  const parsed = await callGemini(prompt, 0.25, apiKey);
+  if (!Array.isArray(parsed)) throw new Error('Expected JSON array of summaries.');
+
+  const validIds = new Set(batch.map((b) => b.id));
+  const results: Array<{ id: string; patch: Partial<BookItem> }> = [];
+
+  for (const item of parsed as Record<string, unknown>[]) {
+    const id = String(item.id ?? '');
+    if (!validIds.has(id)) continue;
+    const orig = batch.find((b) => b.id === id);
+    const pitch = String(item.pitch ?? '').trim();
+    if (!pitch) continue;
+
+    const patch: Partial<BookItem> = { pitch };
+    if (!orig?.narrator && typeof item.narrator === 'string' && item.narrator.trim()) {
+      patch.narrator = item.narrator.trim();
+    }
+    if (!orig?.duration && typeof item.duration === 'string' && item.duration.trim()) {
+      patch.duration = item.duration.trim();
+    }
+    if (Array.isArray(item.traits) && item.traits.length > 0) {
+      patch.traits = sanitizeTraits(item.traits);
+    }
+    results.push({ id, patch });
+  }
+
+  return results;
+}

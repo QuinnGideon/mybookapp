@@ -12,7 +12,11 @@ import {
   ReviewModal,
   SettingsModal,
 } from './components/Modals';
-import { discoverNewRecommendations, importFromChatText } from './services/geminiService';
+import {
+  discoverNewRecommendations,
+  generateBookSummaries,
+  importFromChatText,
+} from './services/geminiService';
 import { parseLibbyExport } from './utils/libbyCsv';
 import type { BookItem } from './types';
 
@@ -28,6 +32,7 @@ export default function App() {
     updateSettings,
     updateBookStatus,
     updateBookReview,
+    updateBooksBatch,
     addBooks,
     addInfluence,
     updateInfluenceWeight,
@@ -51,6 +56,7 @@ export default function App() {
   const [reviewingBook, setReviewingBook] = useState<BookItem | null>(null);
 
   const [isDiscovering, setIsDiscovering] = useState(false);
+  const [isFillingSummaries, setIsFillingSummaries] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
 
   // Automatic Cross-Device Cloud Sync state
@@ -209,9 +215,33 @@ export default function App() {
     return { booksAdded: res.books.length, influencesAdded: res.influences.length };
   };
 
+  const handleFillSummaries = async (targetBooks: BookItem[]) => {
+    if (targetBooks.length === 0) return;
+    setIsFillingSummaries(true);
+    try {
+      const patches = await generateBookSummaries(settings.geminiApiKey, targetBooks);
+      updateBooksBatch(patches);
+      // If the currently open review modal is one of the updated books, keep it fresh
+      if (reviewingBook) {
+        const match = patches.find((p) => p.id === reviewingBook.id);
+        if (match) {
+          setReviewingBook((prev) => (prev ? { ...prev, ...match.patch } : null));
+        }
+      }
+    } finally {
+      setIsFillingSummaries(false);
+    }
+  };
+
   const handleImportLibbyFile = (rawText: string, fileName: string) => {
     const res = parseLibbyExport(rawText, fileName, books);
-    if (res.newBooks.length > 0) addBooks(res.newBooks);
+    if (res.newBooks.length > 0) {
+      addBooks(res.newBooks);
+      // Automatically fetch memory-jogger summaries in the background for newly imported Libby books
+      handleFillSummaries(res.newBooks).catch(() => {
+        // user can always click "Fill Missing Summaries" later if offline
+      });
+    }
     for (const upd of res.statusUpdates) {
       updateBookStatus(upd.id, upd.status);
     }
@@ -345,6 +375,8 @@ export default function App() {
             onUpdateBookStatus={updateBookStatus}
             onOpenReviewModal={(book) => setReviewingBook(book)}
             onOpenAddBook={() => setShowAddBook(true)}
+            onFillSummaries={handleFillSummaries}
+            isFillingSummaries={isFillingSummaries}
           />
         )}
       </main>
@@ -404,6 +436,7 @@ export default function App() {
         <ReviewModal
           book={reviewingBook}
           onClose={() => setReviewingBook(null)}
+          onGetSummary={(book) => handleFillSummaries([book])}
           onSave={(bookId, rating, review, markFinished) => {
             if (markFinished) {
               updateBookStatus(bookId, 'finished', { userRating: rating, userReview: review });
