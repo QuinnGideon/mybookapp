@@ -471,7 +471,7 @@ export const SettingsModal: React.FC<{
   onImportBackup: (json: string) => { ok: boolean; error?: string };
   onResetToSeed: () => void;
   onImportChatWithAI: (rawText: string) => Promise<{ booksAdded: number; influencesAdded: number }>;
-  onImportLibbyCsv: (csvText: string) => { newCount: number; updatedCount: number };
+  onImportLibbyFile: (rawText: string, fileName: string) => { newCount: number; updatedCount: number };
   onConnectSync: (syncKey: string) => Promise<'pulled' | 'pushed'>;
   onDisconnectSync: () => void;
   onManualSyncNow: () => Promise<void>;
@@ -486,7 +486,7 @@ export const SettingsModal: React.FC<{
   onImportBackup,
   onResetToSeed,
   onImportChatWithAI,
-  onImportLibbyCsv,
+  onImportLibbyFile,
   onConnectSync,
   onDisconnectSync,
   onManualSyncNow,
@@ -565,12 +565,12 @@ export const SettingsModal: React.FC<{
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const res = onImportLibbyCsv(String(reader.result ?? ''));
+        const res = onImportLibbyFile(String(reader.result ?? ''), file.name);
         setStatusMsg(
           `Libby import complete: added ${res.newCount} new book(s) and updated ${res.updatedCount} existing book(s).`
         );
       } catch (err) {
-        setStatusMsg(err instanceof Error ? err.message : 'Could not read Libby CSV.');
+        setStatusMsg(err instanceof Error ? err.message : 'Could not read Libby export file.');
       }
     };
     reader.readAsText(file);
@@ -672,14 +672,14 @@ export const SettingsModal: React.FC<{
         <section className="space-y-2.5 pt-3 border-t border-[#E6DEC8]">
           <div className="flex items-center gap-2 font-tech text-xs font-bold uppercase text-[#1C1814]">
             <BookMarked className="w-4 h-4 text-[#C2410C]" />
-            Import from Libby (Timeline CSV)
+            Import from Libby (CSV or JSON)
           </div>
           <p className="text-xs text-[#665B4F] leading-relaxed">
-            In Libby: tap <strong>Shelf → Timeline → Actions → Export Timeline → Spreadsheet</strong>, then pick that CSV file here to sync your borrows, returns, and holds without duplicates.
+            In Libby: export any <strong>Tag</strong> (e.g. <em>Borrowed</em> or <em>Books to read</em>) or your <strong>Timeline</strong> as <strong>JSON</strong> or <strong>Spreadsheet (CSV)</strong>, then upload it here—duplicates are skipped automatically.
           </p>
           <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#C2410C] hover:bg-[#9A3412] text-white text-xs font-semibold cursor-pointer">
-            <Upload className="w-3.5 h-3.5" /> Choose Libby CSV
-            <input type="file" accept=".csv,text/csv" onChange={handleLibbyFile} className="hidden" />
+            <Upload className="w-3.5 h-3.5" /> Choose Libby File (CSV / JSON)
+            <input type="file" accept=".csv,.json,text/csv,application/json" onChange={handleLibbyFile} className="hidden" />
           </label>
         </section>
 
