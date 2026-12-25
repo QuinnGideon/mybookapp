@@ -57,6 +57,7 @@ export default function App() {
 
   const [isDiscovering, setIsDiscovering] = useState(false);
   const [isFillingSummaries, setIsFillingSummaries] = useState(false);
+  const [summaryStatus, setSummaryStatus] = useState<string | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
 
   // Automatic Cross-Device Cloud Sync state
@@ -215,19 +216,28 @@ export default function App() {
     return { booksAdded: res.books.length, influencesAdded: res.influences.length };
   };
 
-  const handleFillSummaries = async (targetBooks: BookItem[]) => {
-    if (targetBooks.length === 0) return;
+  const handleFillSummaries = async (targetBooks: BookItem[]): Promise<number> => {
+    if (targetBooks.length === 0) return 0;
     setIsFillingSummaries(true);
+    setSummaryStatus(null);
     try {
       const patches = await generateBookSummaries(settings.geminiApiKey, targetBooks);
       updateBooksBatch(patches);
-      // If the currently open review modal is one of the updated books, keep it fresh
       if (reviewingBook) {
         const match = patches.find((p) => p.id === reviewingBook.id);
         if (match) {
           setReviewingBook((prev) => (prev ? { ...prev, ...match.patch } : null));
         }
       }
+      setSummaryStatus(
+        patches.length > 0
+          ? `Added plot summaries for ${patches.length} book${patches.length === 1 ? '' : 's'}!`
+          : 'No summaries were returned—try again in a moment.'
+      );
+      return patches.length;
+    } catch (err) {
+      setSummaryStatus(err instanceof Error ? err.message : 'Could not fetch book summaries.');
+      return 0;
     } finally {
       setIsFillingSummaries(false);
     }
@@ -377,6 +387,7 @@ export default function App() {
             onOpenAddBook={() => setShowAddBook(true)}
             onFillSummaries={handleFillSummaries}
             isFillingSummaries={isFillingSummaries}
+            summaryStatus={summaryStatus}
           />
         )}
       </main>
@@ -436,7 +447,9 @@ export default function App() {
         <ReviewModal
           book={reviewingBook}
           onClose={() => setReviewingBook(null)}
-          onGetSummary={(book) => handleFillSummaries([book])}
+          onGetSummary={async (book) => {
+            await handleFillSummaries([book]);
+          }}
           onSave={(bookId, rating, review, markFinished) => {
             if (markFinished) {
               updateBookStatus(bookId, 'finished', { userRating: rating, userReview: review });

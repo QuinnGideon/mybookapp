@@ -28,8 +28,9 @@ interface LibraryViewProps {
   onUpdateBookStatus: (id: string, status: BookStatus) => void;
   onOpenReviewModal: (book: BookItem) => void;
   onOpenAddBook: () => void;
-  onFillSummaries: (targetBooks: BookItem[]) => Promise<void>;
+  onFillSummaries: (targetBooks: BookItem[]) => Promise<number>;
   isFillingSummaries: boolean;
+  summaryStatus: string | null;
 }
 
 type LibraryTab = 'finished' | 'unread' | 'active' | 'skipped' | 'work';
@@ -41,6 +42,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onOpenAddBook,
   onFillSummaries,
   isFillingSummaries,
+  summaryStatus,
 }) => {
   const [tab, setTab] = useState<LibraryTab>('finished');
   const [query, setQuery] = useState('');
@@ -137,6 +139,13 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Summary status / error banner */}
+      {summaryStatus && (
+        <div className="text-xs bg-[#EDE6D8] border border-[#C2410C]/40 text-[#1C1814] px-3.5 py-2.5 rounded-xl">
+          {summaryStatus}
+        </div>
+      )}
 
       {/* Search */}
       <div className="relative">
