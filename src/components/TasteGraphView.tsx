@@ -36,15 +36,93 @@ export const TasteGraphView: React.FC<TasteGraphViewProps> = ({
     return (Object.entries(traitProfile) as [TasteTrait, number][]).sort((a, b) => b[1] - a[1]);
   }, [traitProfile]);
 
-  // Visual graph nodes: Top 6 loved influences on left -> Top 5 unread recs on right
+  // Visual graph nodes: Top 6 loved favorites on left -> Currently Listening + top unread picks on right
   const graphData = useMemo(() => {
     const left = influences
       .filter((i) => i.sentiment !== 'disliked')
       .sort((a, b) => b.weight - a.weight)
       .slice(0, 6);
-    const right = rankedBooks.slice(0, 5);
+
+    const listeningBooks = books
+      .filter((b) => b.shelf === 'leisure' && b.status === 'listening')
+      .map((book) => ({
+        book,
+        matchScore: 95,
+        isListening: true,
+      }));
+
+    const topRecs = rankedBooks
+      .filter((r) => !listeningBooks.some((l) => l.book.id === r.book.id))
+      .slice(0, Math.max(2, 6 - listeningBooks.length))
+      .map((r) => ({
+        book: r.book,
+        matchScore: r.matchScore,
+        isListening: false,
+      }));
+
+    const right = [...listeningBooks, ...topRecs].slice(0, 6);
     return { left, right };
-  }, [influences, rankedBooks]);
+  }, [influences, books, rankedBooks]);
+
+  // Plain-English explanation for whichever node is tapped
+  const selectedExplanation = useMemo(() => {
+    if (!selectedNodeId) return null;
+
+    const selectedInf = graphData.left.find((i) => i.id === selectedNodeId);
+    if (selectedInf) {
+      const connections = graphData.right
+        .map((r) => {
+          const direct = r.book.influenceLinks.find((l) => l.influenceId === selectedInf.id);
+          const shared = r.book.traits.filter((t) => selectedInf.traits.includes(t));
+          if (!direct && shared.length < 2) return null;
+          return {
+            title: r.book.title,
+            tag: r.isListening ? 'LISTENING' : `${r.matchScore}% MATCH`,
+            reason: direct
+              ? direct.reason
+              : `Shares ${shared.map((t) => TRAIT_LABELS[t]).join(' + ')}`,
+            isDirect: Boolean(direct),
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+      return {
+        heading: selectedInf.title,
+        subheading: `${selectedInf.type.toUpperCase()} · Weight ${selectedInf.weight}% — ${selectedInf.note}`,
+        connections,
+      };
+    }
+
+    const selectedBookEntry = graphData.right.find((r) => r.book.id === selectedNodeId);
+    if (selectedBookEntry) {
+      const b = selectedBookEntry.book;
+      const connections = graphData.left
+        .map((inf) => {
+          const direct = b.influenceLinks.find((l) => l.influenceId === inf.id);
+          const shared = b.traits.filter((t) => inf.traits.includes(t));
+          if (!direct && shared.length < 2) return null;
+          return {
+            title: inf.title,
+            tag: inf.type.toUpperCase(),
+            reason: direct
+              ? direct.reason
+              : `Shares ${shared.map((t) => TRAIT_LABELS[t]).join(' + ')}`,
+            isDirect: Boolean(direct),
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+      return {
+        heading: b.title,
+        subheading: `${selectedBookEntry.isListening ? 'Currently Listening · ' : ''}${b.author}${
+          b.narrator ? ` · Read by ${b.narrator}` : ''
+        }`,
+        connections,
+      };
+    }
+
+    return null;
+  }, [selectedNodeId, graphData]);
 
   const lovedInfluences = influences.filter((i) => i.sentiment !== 'disliked');
   const dislikedInfluences = influences.filter((i) => i.sentiment === 'disliked');
@@ -79,19 +157,22 @@ export const TasteGraphView: React.FC<TasteGraphViewProps> = ({
         </div>
 
         <div className="rounded-lg border border-[#D8CEBE] bg-[#F5F0E6] subtle-dot-grid overflow-x-auto">
-          <svg viewBox="0 0 720 310" className="w-full min-w-[600px] h-auto block">
+          <svg
+            viewBox={`0 0 720 ${Math.max(310, 56 + graphData.right.length * 48)}`}
+            className="w-full min-w-[600px] h-auto block"
+          >
             {/* Column Headers */}
             <text x="125" y="24" textAnchor="middle" fill="#665B4F" fontSize="11" fontFamily="ui-monospace, monospace" fontWeight="700">
               YOUR FAVORITES
             </text>
             <text x="585" y="24" textAnchor="middle" fill="#665B4F" fontSize="11" fontFamily="ui-monospace, monospace" fontWeight="700">
-              TOP BOOK PICKS
+              LISTENING &amp; TOP PICKS
             </text>
 
             {/* Edges */}
             {graphData.right.map((r, rIdx) => {
               const rx = 470;
-              const ry = 56 + rIdx * 56;
+              const ry = 54 + rIdx * 48;
               return graphData.left.map((inf, lIdx) => {
                 const lx = 240;
                 const ly = 52 + lIdx * 46;
@@ -118,7 +199,7 @@ export const TasteGraphView: React.FC<TasteGraphViewProps> = ({
               });
             })}
 
-            {/* Left Nodes (Influences) */}
+            {/* Left Nodes (Favorites) */}
             {graphData.left.map((inf, idx) => {
               const y = 52 + idx * 46;
               const isSelected = selectedNodeId === inf.id;
@@ -163,10 +244,16 @@ export const TasteGraphView: React.FC<TasteGraphViewProps> = ({
               );
             })}
 
-            {/* Right Nodes (Top Ranked Audiobooks) */}
+            {/* Right Nodes (Currently Listening + Top Ranked Audiobooks) */}
             {graphData.right.map((r, idx) => {
-              const y = 56 + idx * 56;
+              const y = 54 + idx * 48;
               const isSelected = selectedNodeId === r.book.id;
+              const fill = isSelected
+                ? '#C2410C'
+                : r.isListening
+                  ? '#1C1814'
+                  : '#FBF8F1';
+              const stroke = r.isListening && !isSelected ? '#C2410C' : '#1C1814';
               return (
                 <g
                   key={r.book.id}
@@ -175,38 +262,94 @@ export const TasteGraphView: React.FC<TasteGraphViewProps> = ({
                 >
                   <rect
                     x="470"
-                    y={y - 19}
+                    y={y - 18}
                     width="234"
-                    height="38"
+                    height="36"
                     rx="8"
-                    fill={isSelected ? '#C2410C' : '#FBF8F1'}
-                    stroke={isSelected ? '#1C1814' : '#1C1814'}
-                    strokeWidth={isSelected ? 2 : 1.2}
+                    fill={fill}
+                    stroke={stroke}
+                    strokeWidth={isSelected || r.isListening ? 2 : 1.2}
                   />
                   <text
                     x="484"
                     y={y - 2}
-                    fill={isSelected ? '#FFFFFF' : '#1C1814'}
+                    fill={isSelected || r.isListening ? '#FFFFFF' : '#1C1814'}
                     fontSize="12"
                     fontWeight="700"
                     fontFamily="Georgia, serif"
                   >
-                    {r.book.title.length > 22 ? r.book.title.slice(0, 21) + '…' : r.book.title}
+                    {r.book.title.length > 21 ? r.book.title.slice(0, 20) + '…' : r.book.title}
                   </text>
                   <text
                     x="484"
                     y={y + 12}
-                    fill={isSelected ? '#FDE68A' : '#665B4F'}
+                    fill={isSelected || r.isListening ? '#FDE68A' : '#665B4F'}
                     fontSize="10"
                     fontFamily="ui-monospace, monospace"
                   >
-                    {r.book.narrator ? r.book.narrator.slice(0, 20) : r.book.author} · {r.matchScore}%
+                    {r.isListening
+                      ? '● LISTENING NOW'
+                      : `${r.book.narrator ? r.book.narrator.slice(0, 18) : r.book.author} · ${r.matchScore}%`}
                   </text>
                 </g>
               );
             })}
           </svg>
         </div>
+
+        {/* Plain-English Legend + Tap-to-Decipher Breakdown */}
+        {selectedExplanation ? (
+          <div className="rounded-xl bg-[#F5F0E6] border border-[#C2410C]/50 p-3.5 space-y-2">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="font-editorial text-sm font-bold text-[#1C1814]">
+                  {selectedExplanation.heading}
+                </div>
+                <div className="text-xs text-[#665B4F]">{selectedExplanation.subheading}</div>
+              </div>
+              <button
+                onClick={() => setSelectedNodeId(null)}
+                className="font-tech text-[10px] uppercase text-[#C2410C] hover:underline cursor-pointer shrink-0"
+              >
+                Clear
+              </button>
+            </div>
+            {selectedExplanation.connections.length > 0 ? (
+              <div className="space-y-1.5 pt-1.5 border-t border-[#D8CEBE]">
+                {selectedExplanation.connections.map((c) => (
+                  <div key={c.title} className="flex items-start gap-2 text-xs">
+                    <span
+                      className={`font-tech text-[10px] px-1.5 py-0.5 rounded shrink-0 ${
+                        c.isDirect
+                          ? 'bg-[#C2410C] text-white'
+                          : 'bg-[#EDE6D8] text-[#4E453C] border border-[#D4C9B8]'
+                      }`}
+                    >
+                      {c.isDirect ? 'DIRECT' : 'TRAITS'}
+                    </span>
+                    <div className="text-[#2F2821]">
+                      <strong>{c.title}</strong>{' '}
+                      <span className="text-[#665B4F]">({c.tag}) — {c.reason}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-[#665B4F] italic pt-1">
+                No direct lines to the top 6 items shown above—try tapping another book or adjusting weights below.
+              </p>
+            )}
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#665B4F] px-1">
+            <span>
+              <strong>Solid line</strong> = direct match · <strong>Dashed line</strong> = shared themes (2+)
+            </span>
+            <span className="font-semibold text-[#C2410C]">
+              Tap any box above to see why they connect
+            </span>
+          </div>
+        )}
       </section>
 
       {/* Two-Column: Trait DNA Bars + Influence Weight Mixer */}
