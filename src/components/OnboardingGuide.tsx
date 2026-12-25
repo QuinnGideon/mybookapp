@@ -8,41 +8,41 @@ interface OnboardingGuideProps {
 
 const STEPS = [
   {
-    badge: 'STEP 01 / 03 · LISTENING DECK',
-    title: 'Dial In Exploit vs. Explore',
+    badge: 'STEP 1 OF 3',
+    title: 'Pick your next listen in seconds',
     icon: Radio,
     summary:
-      'Your Listening Deck starts at 78% Exploit (safe, high-confidence picks matched to your proven favorites). Slide right toward Explore whenever you want a wildcard or genre leap.',
+      'Your recommendations start with Safe Bets—books that closely match what you already love. Slide toward Surprise Me anytime you want something unexpected.',
     bullets: [
-      'Tap any audiobook in the Tuned Queue to inspect its Editorial Dossier and Liner-Notes DNA strip.',
-      'Use Gear filters (Relentless Pace, Psychological / Social, Small Cast) to match your mood.',
-      'Keep Standalone / Book 1 Only toggled on so you never accidentally grab Book 3 at the library.',
+      'Tap any book in your list to see why it’s a match, who narrates it, and how long it is.',
+      'Filter by Fast-Paced, Twisty & Social, or Small Cast to fit what you’re in the mood for.',
+      'Keep “Book 1 & Standalones Only” on so you never accidentally pick up Book 3 of a series.',
     ],
     tab: 'deck' as const,
   },
   {
-    badge: 'STEP 02 / 03 · TASTE GRAPH',
-    title: 'See & Tune What Pulls Your Queue',
+    badge: 'STEP 2 OF 3',
+    title: 'Your movies & shows power your picks',
     icon: Network,
     summary:
-      'All 42 movies, TV shows, anime, and guardrails from your chats are already loaded as live signals—and they visibly light up when they pull a recommendation in.',
+      'We loaded the 42 movies, TV shows, and books from your chats. Whenever you tap a recommendation, you’ll see the exact favorites behind it.',
     bullets: [
-      'Open Taste Graph to view your cross-media signal map and live Taste DNA bars.',
-      'Drag any movie or show’s slider in the Signal Mixer to increase or reduce its pull.',
-      'Hit + Add Influence anytime you finish a great show or movie (or want to add a dislike guardrail).',
+      'Open My Taste to see how your favorites connect to your top book picks.',
+      'Slide any movie or show up or down to give it more—or less—say in your list.',
+      'Tap + Add Favorite whenever you finish a great show, movie, or want to mark something “Not for me.”',
     ],
     tab: 'graph' as const,
   },
   {
-    badge: 'STEP 03 / 03 · LIBRARY, REVIEWS & AI',
-    title: 'Rate Listens to Evolve Your Graph',
+    badge: 'STEP 3 OF 3',
+    title: 'Rate what you finish. Sync anywhere.',
     icon: Star,
     summary:
-      'Finishing and rating a book (4–5★) automatically boosts its traits and narrator in your Taste Graph—making every future pick sharper.',
+      'Every time you finish and rate a book, your recommendations get sharper—boosting similar stories and narrators you enjoyed.',
     bullets: [
-      'Use Library & Reviews to track Listening, Queued, Unread Recs, Finished, and your separate Work / Kindle shelf.',
-      'Optional: drop a Gemini API key into Settings (gear icon) to unlock Discover 4 New Picks and Paste-to-Import for future chats.',
-      'To sync between your phone & laptop: tap the Cloud Sync button in the top bar, pick one secret phrase, and enter that same phrase on your other device—everything auto-syncs from there.',
+      'Use My Books to track what you’re listening to, what’s finished, and your separate Work & Nonfiction shelf.',
+      'Tap Sync in the top bar and pick one secret phrase to keep your phone and laptop synced automatically.',
+      'Want brand-new suggestions? Add an optional Gemini API key in Settings to unlock “Find 4 New Books.”',
     ],
     tab: 'library' as const,
   },
@@ -84,11 +84,11 @@ export const OnboardingGuide: React.FC<OnboardingGuideProps> = ({ onClose, onJum
         {/* Body */}
         <div className="space-y-3">
           <p className="text-sm text-[#2F2821] leading-relaxed">{step.summary}</p>
-          <ul className="space-y-2 bg-[#F5F0E6] border border-[#D8CEBE] rounded-xl p-3.5">
+          <ul className="space-y-2.5 bg-[#F5F0E6] border border-[#D8CEBE] rounded-xl p-3.5">
             {step.bullets.map((b, i) => (
-              <li key={i} className="flex items-start gap-2 text-xs text-[#3A3128] leading-relaxed">
+              <li key={i} className="flex items-start gap-2.5 text-xs text-[#3A3128] leading-relaxed">
                 <span className="font-tech text-[10px] font-bold text-[#C2410C] mt-0.5 shrink-0">
-                  0{i + 1}
+                  {i + 1}.
                 </span>
                 <span>{b}</span>
               </li>
@@ -135,7 +135,7 @@ export const OnboardingGuide: React.FC<OnboardingGuideProps> = ({ onClose, onJum
             >
               {isLast ? (
                 <>
-                  <Check className="w-3.5 h-3.5" /> Start Exploring
+                  <Check className="w-3.5 h-3.5" /> Got It
                 </>
               ) : (
                 <>

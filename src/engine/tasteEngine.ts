@@ -211,18 +211,18 @@ export function getDialModeLabel(exploreLevel: number): {
 } {
   if (exploreLevel <= 30) {
     return {
-      title: 'Deep Exploit · High-Confidence',
-      subtitle: 'Locked onto your proven hits, favorite narrators, and core thriller/strategy DNA.',
+      title: 'Safe Bets',
+      subtitle: 'Right in your wheelhouse—closest to the books, shows, and narrators you love.',
     };
   }
   if (exploreLevel <= 60) {
     return {
-      title: 'Balanced · Adjacent Leaps',
-      subtitle: 'Blends proven hooks with fresh settings, historical angles, and deeper political arcs.',
+      title: 'A Little Different',
+      subtitle: 'Familiar hooks in fresh settings, historical eras, or new genres.',
     };
   }
   return {
-    title: 'High Explore · Wildcard Frontier',
-    subtitle: 'Genre leaps and bold stretches pulled by a single sharp trait like dialogue or strategy.',
+    title: 'Surprise Me',
+    subtitle: 'Bold genre leaps and wildcards pulled by a single favorite trait.',
   };
 }

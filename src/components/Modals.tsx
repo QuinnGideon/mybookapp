@@ -54,7 +54,7 @@ export const AddInfluenceModal: React.FC<{
         className="bg-[#FBF8F1] border-2 border-[#1C1814] rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-5 space-y-4 shadow-[6px_6px_0_#1C1814]"
       >
         <div className="flex items-center justify-between border-b border-[#D8CEBE] pb-3">
-          <h3 className="font-editorial text-xl font-bold">Add Taste Influence</h3>
+          <h3 className="font-editorial text-xl font-bold">Add a Movie, Show, or Book</h3>
           <button type="button" onClick={onClose} className="p-1 text-[#665B4F] hover:text-[#1C1814] cursor-pointer">
             <X className="w-5 h-5" />
           </button>
@@ -559,7 +559,7 @@ export const SettingsModal: React.FC<{
     <div className="fixed inset-0 z-50 bg-[#1C1814]/60 backdrop-blur-[2px] flex items-center justify-center p-4">
       <div className="bg-[#FBF8F1] border-2 border-[#1C1814] rounded-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto p-5 space-y-5 shadow-[6px_6px_0_#1C1814]">
         <div className="flex items-center justify-between border-b border-[#D8CEBE] pb-3">
-          <h3 className="font-editorial text-xl font-bold">Deck Settings &amp; AI Tuning</h3>
+          <h3 className="font-editorial text-xl font-bold">Settings &amp; Sync</h3>
           <button onClick={onClose} className="p-1 text-[#665B4F] hover:text-[#1C1814] cursor-pointer">
             <X className="w-5 h-5" />
           </button>

@@ -224,11 +224,11 @@ export default function App() {
                   FolioFreq
                 </h1>
                 <span className="hidden lg:inline-block whitespace-nowrap font-tech text-[10px] uppercase px-1.5 py-0.5 rounded bg-[#EDE6D8] border border-[#D8CEBE] text-[#665B4F]">
-                  AUDIO TASTE GRAPH
+                  AUDIOBOOK PICKS
                 </span>
               </div>
               <div className="font-tech text-[10px] text-[#665B4F] mt-1 whitespace-nowrap truncate">
-                {stats.finished} FINISHED · {stats.unread} UNREAD · {influences.length} SIGNALS
+                {stats.finished} FINISHED · {stats.unread} UNREAD · {influences.length} FAVORITES
               </div>
             </div>
           </div>
@@ -237,9 +237,9 @@ export default function App() {
           <nav className="hidden sm:flex items-center gap-1 bg-[#EDE6D8] p-1 rounded-xl border border-[#D8CEBE]">
             {(
               [
-                ['deck', 'Listening Deck', Radio],
-                ['graph', 'Taste Graph', Network],
-                ['library', 'Library & Reviews', Library],
+                ['deck', 'For You', Radio],
+                ['graph', 'My Taste', Network],
+                ['library', 'My Books', Library],
               ] as const
             ).map(([key, label, Icon]) => (
               <button
@@ -263,7 +263,7 @@ export default function App() {
               onClick={() => setShowAddInfluence(true)}
               className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#C2410C] hover:bg-[#9A3412] text-white text-xs font-semibold transition cursor-pointer"
             >
-              <Plus className="w-3.5 h-3.5" /> Add Influence
+              <Plus className="w-3.5 h-3.5" /> Add Favorite
             </button>
             <button
               onClick={() => setShowSettings(true)}
@@ -344,9 +344,9 @@ export default function App() {
       <nav className="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-[#FBF8F1]/95 backdrop-blur border-t border-[#D8CEBE] px-2 py-2 flex items-center justify-around">
         {(
           [
-            ['deck', 'Deck', Radio],
-            ['graph', 'Graph', Network],
-            ['library', 'Library', Library],
+            ['deck', 'For You', Radio],
+            ['graph', 'My Taste', Network],
+            ['library', 'My Books', Library],
           ] as const
         ).map(([key, label, Icon]) => (
           <button

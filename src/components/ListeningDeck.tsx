@@ -119,11 +119,11 @@ export const ListeningDeck: React.FC<ListeningDeckProps> = ({
               <div className="flex items-center gap-2">
                 <Radio className="w-4 h-4 text-[#C2410C]" />
                 <span className="font-tech text-xs font-bold uppercase tracking-wider text-[#1C1814]">
-                  Exploit {100 - settings.exploreLevel}% / Explore {settings.exploreLevel}%
+                  Discovery Dial · {dialMode.title}
                 </span>
               </div>
-              <span className="font-editorial italic text-sm text-[#9A3412] font-semibold">
-                {dialMode.title}
+              <span className="font-editorial italic text-xs text-[#665B4F]">
+                {100 - settings.exploreLevel}% familiar · {settings.exploreLevel}% fresh
               </span>
             </div>
             <input
@@ -135,13 +135,13 @@ export const ListeningDeck: React.FC<ListeningDeckProps> = ({
                 onUpdateSettings({ exploreLevel: Number(e.target.value) });
                 setSelectedId(null);
               }}
-              aria-label="Exploit versus Explore dial"
+              aria-label="Play It Safe versus Surprise Me dial"
               className="ff-slider w-full"
             />
             <div className="flex items-center justify-between gap-4 text-[11px] font-tech text-[#665B4F]">
-              <span className="shrink-0">SAFE BETS &amp; PROVEN HITS</span>
+              <span className="shrink-0">PLAY IT SAFE</span>
               <span className="hidden lg:inline text-[#4E453C] text-center truncate">{dialMode.subtitle}</span>
-              <span className="shrink-0">WILDCARDS &amp; GENRE LEAPS</span>
+              <span className="shrink-0">SURPRISE ME</span>
             </div>
           </div>
 
@@ -153,7 +153,7 @@ export const ListeningDeck: React.FC<ListeningDeckProps> = ({
               className="w-full sm:w-auto px-3.5 py-2.5 rounded-lg bg-[#1C1814] hover:bg-[#322B24] disabled:opacity-60 text-[#F5F0E6] text-xs font-semibold transition cursor-pointer flex items-center justify-center gap-2 border border-[#1C1814]"
             >
               <Sparkles className="w-3.5 h-3.5 text-[#F59E0B]" />
-              {isDiscovering ? 'Tuning New Picks…' : 'Discover 4 New Picks'}
+              {isDiscovering ? 'Finding New Books…' : 'Find 4 New Books'}
             </button>
           </div>
         </div>
@@ -164,17 +164,17 @@ export const ListeningDeck: React.FC<ListeningDeckProps> = ({
           </div>
         )}
 
-        {/* Gear Filters & Guardrail Row */}
+        {/* Style Filters & Series Guardrail Row */}
         <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-[#D8CEBE]">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="font-tech text-[11px] uppercase text-[#665B4F] mr-1 flex items-center gap-1">
-              <SlidersHorizontal className="w-3 h-3" /> Gear:
+              <SlidersHorizontal className="w-3 h-3" /> Style:
             </span>
             {(
               [
-                ['all', 'All Gears'],
-                ['high-velocity', 'Relentless Pace'],
-                ['psychological', 'Psychological / Social'],
+                ['all', 'All Styles'],
+                ['high-velocity', 'Fast-Paced'],
+                ['psychological', 'Twisty & Social'],
                 ['small-cast', 'Small Cast'],
               ] as const
             ).map(([val, label]) => (
@@ -207,24 +207,24 @@ export const ListeningDeck: React.FC<ListeningDeckProps> = ({
             }`}
           >
             <ShieldCheck className="w-3.5 h-3.5" />
-            {settings.standaloneOrBook1Only ? 'STANDALONE / BOOK 1 ONLY' : 'ALL SERIES POSITIONS'}
+            {settings.standaloneOrBook1Only ? 'BOOK 1 & STANDALONES ONLY' : 'INCLUDE SEQUELS'}
           </button>
         </div>
       </section>
 
-      {/* Main Two-Column Signal Chain + Editorial Dossier */}
+      {/* Main Two-Column Signal Chain + Book Card */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* LEFT: Active Taste Inputs (Frequency Signal Chain) */}
+        {/* LEFT: What's Shaping Your Picks */}
         <aside className="lg:col-span-4 space-y-3 order-2 lg:order-1">
           <div className="flex items-center justify-between">
             <h2 className="font-tech text-xs font-bold uppercase tracking-wider text-[#665B4F]">
-              01 / Active Taste Signals
+              What’s Shaping This Pick
             </h2>
             <button
               onClick={onOpenAddInfluence}
               className="text-xs font-semibold text-[#C2410C] hover:text-[#9A3412] flex items-center gap-1 cursor-pointer"
             >
-              <Plus className="w-3.5 h-3.5" /> Add Input
+              <Plus className="w-3.5 h-3.5" /> Add Favorite
             </button>
           </div>
 
@@ -301,10 +301,10 @@ export const ListeningDeck: React.FC<ListeningDeckProps> = ({
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-tech text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-[#EDE6D8] text-[#9A3412] border border-[#D8CEBE]">
                       {activeRanked.book.status === 'queued'
-                        ? 'ON DECK'
+                        ? 'SAVED NEXT'
                         : activeRanked.isWildcard
-                          ? 'WILDCARD EXPLORE'
-                          : 'RECOMMENDED'}
+                          ? 'WILDCARD PICK'
+                          : 'TOP PICK'}
                     </span>
                     <span className="font-tech text-[11px] px-2 py-0.5 rounded bg-[#1C1814] text-[#F5F0E6]">
                       {activeRanked.book.seriesPosition}
@@ -336,7 +336,7 @@ export const ListeningDeck: React.FC<ListeningDeckProps> = ({
                     {activeRanked.matchScore}%
                   </div>
                   <div className="font-tech text-[10px] uppercase tracking-wider text-[#665B4F] mt-1">
-                    Taste Fit
+                    Match
                   </div>
                 </div>
               </div>
@@ -351,10 +351,14 @@ export const ListeningDeck: React.FC<ListeningDeckProps> = ({
                 <div className="space-y-2.5 pt-2 border-t border-[#E6DEC8]">
                   <div className="flex items-center justify-between">
                     <span className="font-tech text-[11px] uppercase tracking-wider font-bold text-[#665B4F]">
-                      Liner Notes · Why This Is Pulled In
+                      Matched Because You Loved
                     </span>
                     <span className="font-tech text-[11px] text-[#665B4F]">
-                      Explore Index: {activeRanked.book.exploreIndex}/100
+                      {activeRanked.book.exploreIndex <= 30
+                        ? 'Safe Bet'
+                        : activeRanked.book.exploreIndex <= 60
+                          ? 'Fresh Angle'
+                          : 'Wildcard Leap'}
                     </span>
                   </div>
                   <div className="flex h-2.5 rounded-full overflow-hidden bg-[#E6DEC8]">
@@ -439,14 +443,14 @@ export const ListeningDeck: React.FC<ListeningDeckProps> = ({
             </div>
           )}
 
-          {/* Tuned Queue List */}
+          {/* Up Next List */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <h2 className="font-tech text-xs font-bold uppercase tracking-wider text-[#665B4F]">
-                02 / Tuned Queue ({rankedBooks.length} Unread Matches)
+                Up Next for You ({rankedBooks.length} Unread)
               </h2>
               <span className="font-tech text-[11px] text-[#665B4F]">
-                Tap any tape to inspect signal
+                Tap any book to see why it fits
               </span>
             </div>
 
@@ -487,7 +491,7 @@ export const ListeningDeck: React.FC<ListeningDeckProps> = ({
                           </span>
                           {item.isWildcard && (
                             <span className="font-tech text-[10px] px-1.5 py-0.5 rounded bg-[#2F5D50]/15 text-[#2F5D50] font-semibold">
-                              EXPLORE
+                              WILDCARD
                             </span>
                           )}
                         </div>
@@ -504,7 +508,11 @@ export const ListeningDeck: React.FC<ListeningDeckProps> = ({
                         {item.matchScore}%
                       </div>
                       <div className="font-tech text-[10px] text-[#8C7B6B]">
-                        EXP {item.book.exploreIndex}
+                        {item.book.exploreIndex <= 30
+                          ? 'SAFE BET'
+                          : item.book.exploreIndex <= 60
+                            ? 'FRESH'
+                            : 'WILDCARD'}
                       </div>
                     </div>
                   </button>

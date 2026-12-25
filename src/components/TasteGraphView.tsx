@@ -56,10 +56,10 @@ export const TasteGraphView: React.FC<TasteGraphViewProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="font-editorial text-xl font-bold text-[#1C1814]">
-              Cross-Media Taste Graph
+              How Your Taste Connects
             </h2>
             <p className="text-xs text-[#665B4F]">
-              Tap any movie, show, or recommended audiobook node to trace live influence links.
+              Tap any movie, show, or recommended audiobook to see what connects them.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3 font-tech text-[11px]">
@@ -82,10 +82,10 @@ export const TasteGraphView: React.FC<TasteGraphViewProps> = ({
           <svg viewBox="0 0 720 310" className="w-full min-w-[600px] h-auto block">
             {/* Column Headers */}
             <text x="125" y="24" textAnchor="middle" fill="#665B4F" fontSize="11" fontFamily="ui-monospace, monospace" fontWeight="700">
-              TASTE ANCHORS
+              YOUR FAVORITES
             </text>
             <text x="585" y="24" textAnchor="middle" fill="#665B4F" fontSize="11" fontFamily="ui-monospace, monospace" fontWeight="700">
-              TOP TUNED AUDIOBOOKS
+              TOP BOOK PICKS
             </text>
 
             {/* Edges */}
@@ -214,9 +214,9 @@ export const TasteGraphView: React.FC<TasteGraphViewProps> = ({
         {/* Trait DNA Bars */}
         <section className="lg:col-span-5 bg-[#FBF8F1] border border-[#D8CEBE] rounded-xl p-5 space-y-3.5">
           <div>
-            <h3 className="font-editorial text-lg font-bold text-[#1C1814]">Your Taste DNA</h3>
+            <h3 className="font-editorial text-lg font-bold text-[#1C1814]">What You Gravitate Toward</h3>
             <p className="text-xs text-[#665B4F]">
-              Live weights computed from your movies, shows, anime, and 4–5★ finished listens.
+              Automatically built from your favorite movies, shows, and 4–5★ books.
             </p>
           </div>
 
@@ -246,17 +246,17 @@ export const TasteGraphView: React.FC<TasteGraphViewProps> = ({
           <div className="flex items-center justify-between gap-2">
             <div>
               <h3 className="font-editorial text-lg font-bold text-[#1C1814]">
-                Influence Signal Mixer ({influences.length})
+                Your Movies, Shows &amp; Favorites ({influences.length})
               </h3>
               <p className="text-xs text-[#665B4F]">
-                Dial up or down how strongly each movie, show, or anime pulls your queue.
+                Slide any favorite up or down to give it more—or less—say in your recommendations.
               </p>
             </div>
             <button
               onClick={onOpenAddInfluence}
               className="px-3 py-1.5 rounded-lg bg-[#C2410C] hover:bg-[#9A3412] text-white text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 shrink-0"
             >
-              <Plus className="w-3.5 h-3.5" /> Add Influence
+              <Plus className="w-3.5 h-3.5" /> Add Favorite
             </button>
           </div>
 
@@ -306,7 +306,7 @@ export const TasteGraphView: React.FC<TasteGraphViewProps> = ({
             {dislikedInfluences.length > 0 && (
               <div className="pt-2 space-y-2">
                 <div className="font-tech text-[11px] uppercase tracking-wider text-[#9A3412] font-bold flex items-center gap-1.5">
-                  <Ban className="w-3.5 h-3.5" /> Negative Guardrails
+                  <Ban className="w-3.5 h-3.5" /> Not For Me
                 </div>
                 {dislikedInfluences.map((inf) => (
                   <div

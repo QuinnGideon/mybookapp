@@ -70,10 +70,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
           {(
             [
               ['finished', `Finished (${counts.finished})`],
-              ['active', `Listening & Queue (${counts.active})`],
-              ['unread', `Unread Recs (${counts.unread})`],
+              ['active', `Listening & Saved (${counts.active})`],
+              ['unread', `Recommended (${counts.unread})`],
               ['skipped', `Passed (${counts.skipped})`],
-              ['work', `Work / Kindle (${counts.work})`],
+              ['work', `Work & Nonfiction (${counts.work})`],
             ] as [LibraryTab, string][]
           ).map(([key, label]) => (
             <button
