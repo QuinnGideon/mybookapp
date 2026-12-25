@@ -525,16 +525,12 @@ export const SettingsModal: React.FC<{
 
   const handleChatImport = async () => {
     if (!chatPaste.trim()) return;
-    if (!settings.geminiApiKey.trim()) {
-      setStatusMsg('Add and save your Gemini API key above first to parse pasted chats.');
-      return;
-    }
     setImporting(true);
     setStatusMsg(null);
     try {
       const res = await onImportChatWithAI(chatPaste);
       setStatusMsg(
-        `Imported ${res.booksAdded} new book(s) and ${res.influencesAdded} new influence(s) into your Taste Graph!`
+        `Imported ${res.booksAdded} new book(s) and ${res.influencesAdded} new favorite(s)!`
       );
       setChatPaste('');
     } catch (err) {

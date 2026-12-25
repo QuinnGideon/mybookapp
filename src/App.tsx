@@ -178,11 +178,6 @@ export default function App() {
   }, [books]);
 
   const handleDiscoverAI = async () => {
-    if (!settings.geminiApiKey.trim()) {
-      setAiError('Add your optional Gemini API key in Settings to generate fresh AI recommendations.');
-      setShowSettings(true);
-      return;
-    }
     setIsDiscovering(true);
     setAiError(null);
     try {
@@ -194,7 +189,11 @@ export default function App() {
       );
       addBooks(fresh);
     } catch (err) {
-      setAiError(err instanceof Error ? err.message : 'Could not fetch new picks.');
+      const msg = err instanceof Error ? err.message : 'Could not fetch new picks.';
+      setAiError(msg);
+      if (msg.toLowerCase().includes('api key')) {
+        setShowSettings(true);
+      }
     } finally {
       setIsDiscovering(false);
     }

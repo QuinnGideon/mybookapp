@@ -16,10 +16,76 @@ const VALID_TRAITS: TasteTrait[] = [
 
 function sanitizeTraits(raw: unknown): TasteTrait[] {
   if (!Array.isArray(raw)) return ['strategic-chess', 'messy-reality'];
-  const filtered = raw.filter((t): t is TasteTrait =>
-    VALID_TRAITS.includes(t as TasteTrait)
-  );
+  const filtered = raw.filter((t): t is TasteTrait => VALID_TRAITS.includes(t as TasteTrait));
   return filtered.length > 0 ? filtered : ['strategic-chess'];
+}
+
+async function callGemini(
+  prompt: string,
+  temperature: number,
+  clientApiKey?: string
+): Promise<unknown> {
+  // Prefer backend /api/ai route (uses Vercel GEMINI_API_KEY automatically on phone & laptop)
+  try {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (clientApiKey?.trim()) {
+      headers['x-gemini-api-key'] = clientApiKey.trim();
+    }
+    const res = await fetch('/api/ai', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ prompt, temperature }),
+    });
+    const contentType = res.headers.get('content-type') || '';
+    if (contentType.includes('application/json')) {
+      const payload = await res.json();
+      if (res.ok && payload?.ok) return payload.data;
+      // If server explicitly reports missing key and client has no key, throw clear message
+      if (payload?.error) throw new Error(payload.error);
+    }
+  } catch (err) {
+    // If clientApiKey is set and /api/ai isn't available (e.g. local Vite dev), fall back to direct call
+    if (!clientApiKey?.trim()) {
+      throw err instanceof Error ? err : new Error('Could not reach AI service.');
+    }
+  }
+
+  // Direct fallback for local dev when clientApiKey is provided
+  const directRes = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
+      clientApiKey!.trim()
+    )}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          temperature,
+        },
+      }),
+    }
+  );
+  if (!directRes.ok) {
+    const errText = await directRes.text();
+    throw new Error(`Gemini API error (${directRes.status}): ${errText.slice(0, 180)}`);
+  }
+  const data = await directRes.json();
+  const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (!text) throw new Error('Gemini returned an empty response.');
+  return JSON.parse(text);
+}
+
+export async function checkServerAiConfigured(): Promise<boolean> {
+  try {
+    const res = await fetch('/api/ai', { method: 'GET' });
+    if (!res.ok) return false;
+    const data = await res.json();
+    return Boolean(data?.serverKeyConfigured);
+  } catch {
+    return false;
+  }
 }
 
 export async function discoverNewRecommendations(
@@ -32,7 +98,7 @@ export async function discoverNewRecommendations(
   const topLoved = influences
     .filter((i) => i.sentiment !== 'disliked')
     .sort((a, b) => b.weight - a.weight)
-    .slice(0, 10)
+    .slice(0, 12)
     .map((i) => `${i.id}: ${i.title} (${i.type}, weight ${i.weight}) — ${i.note}`)
     .join('\n');
 
@@ -46,18 +112,18 @@ export async function discoverNewRecommendations(
     .map((b) => `${b.title} by ${b.author} (${b.userRating}★) — ${b.userReview ?? ''}`)
     .join('\n');
 
-  const prompt = `You are a precision audiobook curator. Recommend 4 NEW audiobooks tailored to this listener's exact Taste Graph.
+  const prompt = `You are a precision audiobook curator. Recommend 4 NEW audiobooks tailored to this listener's exact favorites.
 
 CURRENT TUNING:
-- Explore Level: ${settings.exploreLevel}% (0% = Pure Exploit / safe high-confidence hits; 100% = High Explore / bold genre leaps)
-- Gear Filter: ${settings.gearFilter}
-- Standalone / Book 1 Guardrail: ${settings.standaloneOrBook1Only ? 'MUST be Standalone or Book 1 only' : 'Any'}
+- Discovery Dial: ${settings.exploreLevel}% (0% = Play It Safe / proven wheelhouse; 100% = Surprise Me / bold genre leaps)
+- Style Filter: ${settings.gearFilter}
+- Book 1 / Standalone Filter: ${settings.standaloneOrBook1Only ? 'MUST be Standalone or Book 1 only' : 'Any'}
 - STRICT COPY RULE: Never use the word "vibe" anywhere.
 
-TOP CROSS-MEDIA INFLUENCES (use their exact IDs in influenceLinks):
+TOP FAVORITES (use their exact IDs in influenceLinks):
 ${topLoved}
 
-DISLIKES / GUARDRAILS:
+NOT FOR ME:
 ${disliked}
 
 RECENT LOVED LISTENS:
@@ -82,38 +148,13 @@ Return ONLY a JSON array of 4 objects matching this exact schema:
     "traits": ["subset of: ${VALID_TRAITS.join(', ')}"],
     "pitch": "2 crisp sentences explaining why this audiobook fits and what makes the narration/pacing stand out.",
     "influenceLinks": [
-      { "influenceId": "exact id from TOP CROSS-MEDIA INFLUENCES", "reason": "short 5-8 word bridge", "strength": 75-96 }
+      { "influenceId": "exact id from TOP FAVORITES", "reason": "short 5-8 word bridge", "strength": 75-96 }
     ]
   }
 ]`;
 
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
-      apiKey.trim()
-    )}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: {
-          responseMimeType: 'application/json',
-          temperature: settings.exploreLevel > 60 ? 0.85 : 0.45,
-        },
-      }),
-    }
-  );
-
-  if (!response.ok) {
-    const errText = await response.text();
-    throw new Error(`Gemini API error (${response.status}): ${errText.slice(0, 180)}`);
-  }
-
-  const data = await response.json();
-  const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!text) throw new Error('Gemini returned an empty response.');
-
-  const parsed = JSON.parse(text);
+  const temperature = settings.exploreLevel > 60 ? 0.85 : 0.45;
+  const parsed = await callGemini(prompt, temperature, apiKey);
   if (!Array.isArray(parsed)) throw new Error('Expected JSON array from Gemini.');
 
   const validInfIds = new Set(influences.map((i) => i.id));
@@ -155,7 +196,7 @@ Return ONLY a JSON array of 4 objects matching this exact schema:
           )
           .map((l: Record<string, unknown>) => ({
             influenceId: String(l.influenceId),
-            reason: String(l.reason ?? 'Shared taste DNA'),
+            reason: String(l.reason ?? 'Shared taste'),
             strength: typeof l.strength === 'number' ? l.strength : 82,
           }))
       : [],
@@ -202,35 +243,14 @@ Return ONLY JSON with this exact shape:
 TEXT TO EXTRACT FROM:
 ${rawText.slice(0, 14000)}`;
 
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
-      apiKey.trim()
-    )}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: {
-          responseMimeType: 'application/json',
-          temperature: 0.2,
-        },
-      }),
-    }
-  );
-
-  if (!response.ok) {
-    throw new Error(`Gemini API error (${response.status})`);
-  }
-
-  const data = await response.json();
-  const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!text) throw new Error('Gemini returned an empty response.');
-  const parsed = JSON.parse(text);
+  const parsed = (await callGemini(prompt, 0.2, apiKey)) as {
+    books?: Record<string, unknown>[];
+    influences?: Record<string, unknown>[];
+  };
   const today = new Date().toISOString().slice(0, 10);
 
-  const books: BookItem[] = Array.isArray(parsed.books)
-    ? parsed.books.map((b: Record<string, unknown>, i: number) => ({
+  const books: BookItem[] = Array.isArray(parsed?.books)
+    ? parsed.books.map((b, i) => ({
         id: `bk-imp-${Date.now()}-${i}`,
         title: String(b.title ?? 'Untitled'),
         author: String(b.author ?? 'Unknown'),
@@ -266,8 +286,8 @@ ${rawText.slice(0, 14000)}`;
       }))
     : [];
 
-  const influences: InfluenceItem[] = Array.isArray(parsed.influences)
-    ? parsed.influences.map((inf: Record<string, unknown>, i: number) => ({
+  const influences: InfluenceItem[] = Array.isArray(parsed?.influences)
+    ? parsed.influences.map((inf, i) => ({
         id: `inf-imp-${Date.now()}-${i}`,
         title: String(inf.title ?? 'Untitled'),
         type: inf.type === 'tv' || inf.type === 'anime' ? inf.type : 'movie',
