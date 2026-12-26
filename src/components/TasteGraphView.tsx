@@ -1,12 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { Plus, Trash2, Ban } from 'lucide-react';
-import { TRAIT_LABELS, type BookItem, type InfluenceItem, type RankedBook, type TasteTrait } from '../types';
+import { getTraitLabel, type BookItem, type InfluenceItem, type RankedBook, type TasteTrait } from '../types';
 import { computeTraitProfile } from '../engine/tasteEngine';
 
 interface TasteGraphViewProps {
   influences: InfluenceItem[];
   books: BookItem[];
   rankedBooks: RankedBook[];
+  customTraits: Record<string, string>;
   onUpdateWeight: (id: string, weight: number) => void;
   onRemoveInfluence: (id: string) => void;
   onOpenAddInfluence: () => void;
@@ -24,13 +25,17 @@ export const TasteGraphView: React.FC<TasteGraphViewProps> = ({
   influences,
   books,
   rankedBooks,
+  customTraits,
   onUpdateWeight,
   onRemoveInfluence,
   onOpenAddInfluence,
 }) => {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
 
-  const traitProfile = useMemo(() => computeTraitProfile(influences, books), [influences, books]);
+  const traitProfile = useMemo(
+    () => computeTraitProfile(influences, books, customTraits),
+    [influences, books, customTraits]
+  );
 
   const sortedTraits = useMemo(() => {
     return (Object.entries(traitProfile) as [TasteTrait, number][]).sort((a, b) => b[1] - a[1]);
@@ -80,7 +85,7 @@ export const TasteGraphView: React.FC<TasteGraphViewProps> = ({
             tag: r.isListening ? 'LISTENING' : `${r.matchScore}% MATCH`,
             reason: direct
               ? direct.reason
-              : `Shares ${shared.map((t) => TRAIT_LABELS[t]).join(' + ')}`,
+              : `Shares ${shared.map((t) => getTraitLabel(t, customTraits)).join(' + ')}`,
             isDirect: Boolean(direct),
           };
         })
@@ -106,7 +111,7 @@ export const TasteGraphView: React.FC<TasteGraphViewProps> = ({
             tag: inf.type.toUpperCase(),
             reason: direct
               ? direct.reason
-              : `Shares ${shared.map((t) => TRAIT_LABELS[t]).join(' + ')}`,
+              : `Shares ${shared.map((t) => getTraitLabel(t, customTraits)).join(' + ')}`,
             isDirect: Boolean(direct),
           };
         })
@@ -367,7 +372,7 @@ export const TasteGraphView: React.FC<TasteGraphViewProps> = ({
             {sortedTraits.map(([trait, val]) => (
               <div key={trait} className="space-y-1">
                 <div className="flex justify-between text-xs">
-                  <span className="font-medium text-[#1C1814]">{TRAIT_LABELS[trait]}</span>
+                  <span className="font-medium text-[#1C1814]">{getTraitLabel(trait, customTraits)}</span>
                   <span className="font-tech text-[#665B4F]">{val}</span>
                 </div>
                 <div className="h-2 rounded-full bg-[#EDE6D8] overflow-hidden">

@@ -1,32 +1,35 @@
 import React, { useEffect, useState } from 'react';
-import { X, Star, Sparkles, Download, Upload, RotateCcw, KeyRound, Smartphone, Cloud, CheckCircle2, BookMarked } from 'lucide-react';
-import { checkServerAiConfigured } from '../services/geminiService';
+import { X, Star, Sparkles, Download, Upload, RotateCcw, KeyRound, Smartphone, Cloud, CheckCircle2, BookMarked, LogOut, User, AlertCircle } from 'lucide-react';
+import { getAiQuota, type AiQuotaInfo } from '../services/geminiService';
+import { friendlyErrorMessage } from '../utils/friendlyErrors';
 import {
-  TRAIT_LABELS,
+  getTraitLabel,
   type AppSettings,
+  type AuthUser,
   type BookGear,
   type BookItem,
   type BookStatus,
   type InfluenceItem,
   type MediaType,
+  type ReadingFormat,
   type SeriesPosition,
   type TasteTrait,
 } from '../types';
-
-const ALL_TRAITS = Object.keys(TRAIT_LABELS) as TasteTrait[];
 
 /* ============================================================================
    1. ADD INFLUENCE MODAL (Movie, TV, Anime, Book)
    ============================================================================ */
 export const AddInfluenceModal: React.FC<{
+  customTraits: Record<string, string>;
   onClose: () => void;
   onSave: (inf: InfluenceItem) => void;
-}> = ({ onClose, onSave }) => {
+}> = ({ customTraits, onClose, onSave }) => {
+  const traitKeys = Object.keys(customTraits);
   const [title, setTitle] = useState('');
   const [type, setType] = useState<MediaType>('tv');
   const [sentiment, setSentiment] = useState<'loved' | 'liked' | 'disliked'>('loved');
   const [weight, setWeight] = useState(90);
-  const [traits, setTraits] = useState<TasteTrait[]>(['strategic-chess', 'messy-reality']);
+  const [traits, setTraits] = useState<TasteTrait[]>(traitKeys.slice(0, 2));
   const [note, setNote] = useState('');
 
   const toggleTrait = (t: TasteTrait) => {
@@ -129,7 +132,7 @@ export const AddInfluenceModal: React.FC<{
                 What Hooked You? (Select traits)
               </label>
               <div className="flex flex-wrap gap-1.5">
-                {ALL_TRAITS.map((t) => (
+                {traitKeys.map((t) => (
                   <button
                     key={t}
                     type="button"
@@ -140,7 +143,7 @@ export const AddInfluenceModal: React.FC<{
                         : 'bg-[#F5F0E6] text-[#4E453C] border-[#D4C9B8]'
                     }`}
                   >
-                    {TRAIT_LABELS[t]}
+                    {getTraitLabel(t, customTraits)}
                   </button>
                 ))}
               </div>
@@ -505,8 +508,8 @@ export const ReviewModal: React.FC<{
    4. SETTINGS, GEMINI AI KEY, CHAT IMPORT & BACKUP MODAL
    ============================================================================ */
 export const SettingsModal: React.FC<{
+  user: AuthUser | null;
   settings: AppSettings;
-  syncKey: string;
   syncState: 'idle' | 'syncing' | 'synced' | 'error';
   lastSyncedAt: string | null;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
@@ -515,13 +518,12 @@ export const SettingsModal: React.FC<{
   onResetToSeed: () => void;
   onImportChatWithAI: (rawText: string) => Promise<{ booksAdded: number; influencesAdded: number }>;
   onImportLibbyFile: (rawText: string, fileName: string) => { newCount: number; updatedCount: number };
-  onConnectSync: (syncKey: string) => Promise<'pulled' | 'pushed'>;
-  onDisconnectSync: () => void;
   onManualSyncNow: () => Promise<void>;
+  onSignOut: () => void;
   onClose: () => void;
 }> = ({
+  user,
   settings,
-  syncKey,
   syncState,
   lastSyncedAt,
   onUpdateSettings,
@@ -530,48 +532,29 @@ export const SettingsModal: React.FC<{
   onResetToSeed,
   onImportChatWithAI,
   onImportLibbyFile,
-  onConnectSync,
-  onDisconnectSync,
   onManualSyncNow,
+  onSignOut,
   onClose,
 }) => {
   const [apiKeyInput, setApiKeyInput] = useState(settings.geminiApiKey);
-  const [serverAiReady, setServerAiReady] = useState<boolean>(true);
-  const [syncKeyInput, setSyncKeyInput] = useState(syncKey);
+  const [quota, setQuota] = useState<AiQuotaInfo>({
+    serverKeyConfigured: true,
+    dailyLimit: 10,
+    usedToday: 0,
+    remainingToday: 10,
+  });
   const [syncing, setSyncing] = useState(false);
   const [chatPaste, setChatPaste] = useState('');
   const [importing, setImporting] = useState(false);
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [statusMsg, setStatusMsg] = useState<{ text: string; isError?: boolean } | null>(null);
 
   useEffect(() => {
-    checkServerAiConfigured().then(setServerAiReady);
+    getAiQuota().then(setQuota);
   }, []);
 
   const handleSaveKey = () => {
     onUpdateSettings({ geminiApiKey: apiKeyInput.trim() });
-    setStatusMsg('Gemini API key saved locally in your browser.');
-  };
-
-  const handleConnect = async () => {
-    const key = syncKeyInput.trim();
-    if (key.length < 6) {
-      setStatusMsg('Pick a secret phrase at least 6 characters long (e.g. a passphrase only you know).');
-      return;
-    }
-    setSyncing(true);
-    setStatusMsg(null);
-    try {
-      const action = await onConnectSync(key);
-      setStatusMsg(
-        action === 'pulled'
-          ? 'Connected! Pulled your existing library from the cloud. Auto-sync is now on.'
-          : 'Connected! Saved your library to the cloud. Enter this same phrase on your phone to sync automatically.'
-      );
-    } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : 'Could not connect sync.');
-    } finally {
-      setSyncing(false);
-    }
+    setStatusMsg({ text: 'Gemini API key saved locally in your browser.' });
   };
 
   const handleChatImport = async () => {
@@ -580,12 +563,13 @@ export const SettingsModal: React.FC<{
     setStatusMsg(null);
     try {
       const res = await onImportChatWithAI(chatPaste);
-      setStatusMsg(
-        `Imported ${res.booksAdded} new book(s) and ${res.influencesAdded} new favorite(s)!`
-      );
+      setStatusMsg({
+        text: `Imported ${res.booksAdded} new book(s) and ${res.influencesAdded} new favorite(s)!`,
+      });
       setChatPaste('');
+      getAiQuota().then(setQuota);
     } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : 'Failed to parse chat.');
+      setStatusMsg({ text: friendlyErrorMessage(err), isError: true });
     } finally {
       setImporting(false);
     }
@@ -597,7 +581,11 @@ export const SettingsModal: React.FC<{
     const reader = new FileReader();
     reader.onload = () => {
       const result = onImportBackup(String(reader.result ?? ''));
-      setStatusMsg(result.ok ? 'Backup restored successfully!' : result.error ?? 'Import failed.');
+      setStatusMsg(
+        result.ok
+          ? { text: 'Backup restored successfully!' }
+          : { text: result.error ?? 'Could not read that backup file.', isError: true }
+      );
     };
     reader.readAsText(file);
   };
@@ -609,11 +597,11 @@ export const SettingsModal: React.FC<{
     reader.onload = () => {
       try {
         const res = onImportLibbyFile(String(reader.result ?? ''), file.name);
-        setStatusMsg(
-          `Libby import complete: added ${res.newCount} new book(s) and updated ${res.updatedCount} existing book(s).`
-        );
+        setStatusMsg({
+          text: `Libby import complete: added ${res.newCount} new book(s) and updated ${res.updatedCount} existing book(s).`,
+        });
       } catch (err) {
-        setStatusMsg(err instanceof Error ? err.message : 'Could not read Libby export file.');
+        setStatusMsg({ text: friendlyErrorMessage(err, 'Could not read that Libby file.'), isError: true });
       }
     };
     reader.readAsText(file);
@@ -624,91 +612,114 @@ export const SettingsModal: React.FC<{
     <div className="fixed inset-0 z-50 bg-[#1C1814]/60 backdrop-blur-[2px] flex items-center justify-center p-4">
       <div className="bg-[#FBF8F1] border-2 border-[#1C1814] rounded-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto p-5 space-y-5 shadow-[6px_6px_0_#1C1814]">
         <div className="flex items-center justify-between border-b border-[#D8CEBE] pb-3">
-          <h3 className="font-editorial text-xl font-bold">Settings &amp; Sync</h3>
+          <h3 className="font-editorial text-xl font-bold">Account &amp; Settings</h3>
           <button onClick={onClose} className="p-1 text-[#665B4F] hover:text-[#1C1814] cursor-pointer">
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {statusMsg && (
-          <div className="text-xs bg-[#EDE6D8] border border-[#2F5D50] text-[#1C1814] px-3 py-2 rounded-lg">
-            {statusMsg}
+          <div
+            className={`text-xs px-3.5 py-2.5 rounded-xl flex items-start gap-2 border ${
+              statusMsg.isError
+                ? 'bg-[#FEF2F2] border-[#C2410C]/40 text-[#9A3412]'
+                : 'bg-[#EDE6D8] border-[#2F5D50] text-[#1C1814]'
+            }`}
+          >
+            {statusMsg.isError && <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#C2410C]" />}
+            <span>{statusMsg.text}</span>
           </div>
         )}
 
-        {/* Cross-Device Auto-Sync (Hero in Settings) */}
-        <section className="space-y-3 bg-[#F5F0E6] border border-[#D8CEBE] rounded-xl p-4">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 font-tech text-xs font-bold uppercase text-[#1C1814]">
-              <Cloud className="w-4 h-4 text-[#2F5D50]" />
-              Sync Across Phone &amp; Laptop
-            </div>
-            {syncKey && (
-              <span className="inline-flex items-center gap-1 font-tech text-[10px] px-2 py-0.5 rounded-full bg-[#2F5D50] text-white">
-                <CheckCircle2 className="w-3 h-3" />
-                {syncState === 'syncing' ? 'SYNCING…' : 'AUTO-SYNC ON'}
-              </span>
-            )}
-          </div>
-
-          <ol className="text-xs text-[#4E453C] space-y-1 list-decimal list-inside">
-            <li>Pick any secret phrase you’ll remember (no account or email needed).</li>
-            <li>Enter that <strong>exact same phrase</strong> on your phone and laptop.</li>
-            <li>Your books, ratings, and taste profile will stay synced automatically.</li>
-          </ol>
-
-          <div className="flex flex-col sm:flex-row gap-2">
-            <input
-              type="password"
-              value={syncKeyInput}
-              onChange={(e) => setSyncKeyInput(e.target.value)}
-              placeholder="e.g. my-secret-books-42"
-              className="flex-1 px-3 py-2 rounded-lg bg-[#FBF8F1] border border-[#D4C9B8] text-xs"
-            />
-            <button
-              onClick={handleConnect}
-              disabled={syncing}
-              className="px-4 py-2 rounded-lg bg-[#2F5D50] hover:bg-[#23473D] disabled:opacity-50 text-white text-xs font-semibold cursor-pointer shrink-0"
-            >
-              {syncing ? 'Connecting…' : syncKey ? 'Switch Phrase' : 'Connect Sync'}
-            </button>
-          </div>
-
-          {syncKey && (
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-[#665B4F]">
-              <span>
-                {lastSyncedAt ? `Last synced at ${lastSyncedAt}` : 'Changes save automatically'}
-              </span>
-              <div className="flex items-center gap-3">
-                <button
-                  onClick={async () => {
-                    setSyncing(true);
-                    try {
-                      await onManualSyncNow();
-                      setStatusMsg('Synced with cloud just now.');
-                    } catch (e) {
-                      setStatusMsg(e instanceof Error ? e.message : 'Sync failed.');
-                    } finally {
-                      setSyncing(false);
-                    }
-                  }}
-                  className="font-semibold text-[#2F5D50] hover:underline cursor-pointer"
-                >
-                  Sync Now
-                </button>
-                <button
-                  onClick={() => {
-                    onDisconnectSync();
-                    setSyncKeyInput('');
-                    setStatusMsg('Disconnected cloud sync on this device.');
-                  }}
-                  className="text-[#9A3412] hover:underline cursor-pointer"
-                >
-                  Disconnect
-                </button>
+        {/* Signed-in Account + Auto-Sync */}
+        {user && (
+          <section className="space-y-3 bg-[#F5F0E6] border border-[#D8CEBE] rounded-xl p-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-full bg-[#1C1814] text-[#F5F0E6] flex items-center justify-center shrink-0">
+                  <User className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm font-bold text-[#1C1814] truncate">{user.name}</div>
+                  <div className="text-xs text-[#665B4F] truncate">{user.email}</div>
+                </div>
               </div>
+              <button
+                onClick={onSignOut}
+                className="px-3 py-1.5 rounded-lg bg-[#EDE6D8] hover:bg-[#E2D8C5] border border-[#D4C9B8] text-xs font-semibold text-[#1C1814] cursor-pointer flex items-center gap-1.5 shrink-0"
+              >
+                <LogOut className="w-3.5 h-3.5" /> Sign Out
+              </button>
             </div>
-          )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#DFD5C5] text-xs">
+              <span className="inline-flex items-center gap-1.5 text-[#2F5D50] font-semibold">
+                <Cloud className="w-3.5 h-3.5" />
+                {syncState === 'syncing'
+                  ? 'Syncing across devices…'
+                  : lastSyncedAt
+                    ? `Auto-synced at ${lastSyncedAt}`
+                    : 'Auto-sync active on phone & laptop'}
+              </span>
+              <button
+                disabled={syncing}
+                onClick={async () => {
+                  setSyncing(true);
+                  try {
+                    await onManualSyncNow();
+                    setStatusMsg({ text: 'Synced with cloud just now.' });
+                  } catch (e) {
+                    setStatusMsg({ text: friendlyErrorMessage(e), isError: true });
+                  } finally {
+                    setSyncing(false);
+                  }
+                }}
+                className="font-semibold text-[#2F5D50] hover:underline cursor-pointer disabled:opacity-50"
+              >
+                Sync Now
+              </button>
+            </div>
+
+            {/* Daily AI Quota */}
+            <div className="flex items-center justify-between text-[11px] text-[#665B4F] bg-[#FBF8F1] border border-[#E6DEC8] rounded-lg px-3 py-2">
+              <span className="flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-[#C2410C]" />
+                Daily AI Actions (Discover, Summaries, Import)
+              </span>
+              <span className="font-tech font-bold text-[#1C1814]">
+                {quota.remainingToday} / {quota.dailyLimit} left today
+              </span>
+            </div>
+          </section>
+        )}
+
+        {/* Reading Preference: Audiobooks / Books / Both */}
+        <section className="space-y-2">
+          <div className="font-tech text-xs font-bold uppercase text-[#1C1814]">
+            Reading Preference
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            {(
+              [
+                ['audiobooks', 'Audiobooks'],
+                ['books', 'Books'],
+                ['both', 'Both'],
+              ] as [ReadingFormat, string][]
+            ).map(([val, label]) => (
+              <button
+                key={val}
+                type="button"
+                onClick={() => onUpdateSettings({ readingFormat: val })}
+                className={`py-2 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+                  settings.readingFormat === val
+                    ? 'bg-[#1C1814] text-[#F5F0E6] border-[#1C1814]'
+                    : 'bg-[#F5F0E6] text-[#3A3128] border-[#D4C9B8] hover:border-[#1C1814]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </section>
 
         {/* Import from Libby */}
@@ -733,9 +744,9 @@ export const SettingsModal: React.FC<{
               <Sparkles className="w-4 h-4 text-[#C2410C]" />
               Paste Chat or Book List to Import
             </div>
-            {serverAiReady && (
-              <span className="font-tech text-[10px] px-2 py-0.5 rounded-full bg-[#2F5D50]/15 text-[#2F5D50] font-semibold">
-                AI READY
+            {quota.serverKeyConfigured && (
+              <span className="inline-flex items-center gap-1 font-tech text-[10px] px-2 py-0.5 rounded-full bg-[#2F5D50]/15 text-[#2F5D50] font-semibold">
+                <CheckCircle2 className="w-3 h-3" /> AI READY
               </span>
             )}
           </div>
@@ -755,16 +766,12 @@ export const SettingsModal: React.FC<{
           </button>
         </section>
 
-        {/* Only show manual Gemini API key input if server key is NOT configured */}
-        {!serverAiReady && (
+        {!quota.serverKeyConfigured && (
           <section className="space-y-2 pt-3 border-t border-[#E6DEC8]">
             <div className="flex items-center gap-2 font-tech text-xs font-bold uppercase text-[#1C1814]">
               <KeyRound className="w-4 h-4 text-[#C2410C]" />
               Optional Gemini API Key (Local Fallback)
             </div>
-            <p className="text-xs text-[#665B4F]">
-              Stored only in this browser. Enables <strong>Find 4 New Books</strong> and <strong>Paste-to-Import</strong>.
-            </p>
             <div className="flex gap-2">
               <input
                 type="password"
@@ -786,7 +793,7 @@ export const SettingsModal: React.FC<{
         {/* Backup & Transfer */}
         <section className="space-y-2.5 pt-3 border-t border-[#E6DEC8]">
           <div className="font-tech text-xs font-bold uppercase text-[#1C1814]">
-            Local Backup &amp; Device Transfer
+            Local Backup
           </div>
           <div className="flex flex-wrap gap-2">
             <button
@@ -802,11 +809,11 @@ export const SettingsModal: React.FC<{
             <button
               onClick={() => {
                 onResetToSeed();
-                setStatusMsg('Reset to initial seeded library from your chats.');
+                setStatusMsg({ text: 'Reset library.' });
               }}
               className="px-3 py-2 rounded-lg text-[#9A3412] hover:bg-[#EDE6D8] text-xs font-semibold flex items-center gap-1.5 cursor-pointer ml-auto"
             >
-              <RotateCcw className="w-3.5 h-3.5" /> Reset Seed Data
+              <RotateCcw className="w-3.5 h-3.5" /> Reset
             </button>
           </div>
         </section>

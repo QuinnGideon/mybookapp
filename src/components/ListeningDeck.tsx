@@ -14,6 +14,7 @@ import {
   Undo2,
   ChevronDown,
   ChevronUp,
+  BookOpen,
 } from 'lucide-react';
 import type { AppSettings, BookItem, BookStatus, InfluenceItem, RankedBook } from '../types';
 import { getDialModeLabel } from '../engine/tasteEngine';
@@ -90,15 +91,24 @@ export const ListeningDeck: React.FC<ListeningDeckProps> = ({
     return { lovedInfluences, bookAttr, activeIds };
   }, [influences, activeRanked]);
 
+  const isBooksOnly = settings.readingFormat === 'books';
+  const activeHeading =
+    settings.readingFormat === 'audiobooks'
+      ? 'Currently Listening'
+      : settings.readingFormat === 'books'
+        ? 'Currently Reading'
+        : 'Currently Reading & Listening';
+  const startLabel = isBooksOnly ? 'Start Reading' : 'Start Listening';
+
   return (
     <div className="space-y-5">
-      {/* Currently Listening Strip — shows ALL active listens */}
+      {/* Currently Listening / Reading Strip — shows ALL active items */}
       {currentlyListening.length > 0 && (
         <div className="bg-[#1C1814] text-[#F5F0E6] rounded-xl px-4 py-3 border border-[#1C1814] space-y-2.5">
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-[#C2410C] animate-pulse shrink-0" />
             <span className="font-tech text-[11px] uppercase tracking-widest text-[#C9BEB0]">
-              Currently Listening ({currentlyListening.length})
+              {activeHeading} ({currentlyListening.length})
             </span>
           </div>
           <div className="divide-y divide-white/10">
@@ -415,9 +425,14 @@ export const ListeningDeck: React.FC<ListeningDeckProps> = ({
                     <span className="font-tech text-[11px] px-2 py-0.5 rounded bg-[#1C1814] text-[#F5F0E6]">
                       {activeRanked.book.seriesPosition}
                     </span>
-                    {activeRanked.book.duration && (
+                    {activeRanked.book.duration && !isBooksOnly && (
                       <span className="font-tech text-[11px] text-[#665B4F]">
                         {activeRanked.book.duration}
+                      </span>
+                    )}
+                    {activeRanked.book.pageCount && (
+                      <span className="font-tech text-[11px] text-[#665B4F]">
+                        {activeRanked.book.pageCount} pages
                       </span>
                     )}
                   </div>
@@ -428,10 +443,16 @@ export const ListeningDeck: React.FC<ListeningDeckProps> = ({
                     <span>
                       By <strong className="text-[#1C1814]">{activeRanked.book.author}</strong>
                     </span>
-                    {activeRanked.book.narrator && (
+                    {activeRanked.book.narrator && !isBooksOnly && (
                       <span className="inline-flex items-center gap-1 text-[#1C1814] font-medium">
                         <Headphones className="w-3.5 h-3.5 text-[#C2410C]" />
                         {activeRanked.book.narrator}
+                      </span>
+                    )}
+                    {isBooksOnly && activeRanked.book.pageCount && (
+                      <span className="inline-flex items-center gap-1 text-[#1C1814] font-medium">
+                        <BookOpen className="w-3.5 h-3.5 text-[#2F5D50]" />
+                        {activeRanked.book.pageCount} pages
                       </span>
                     )}
                   </div>
@@ -510,7 +531,7 @@ export const ListeningDeck: React.FC<ListeningDeckProps> = ({
                   className="px-3.5 py-2 rounded-lg bg-[#C2410C] hover:bg-[#9A3412] text-white text-xs font-semibold transition cursor-pointer flex items-center gap-1.5"
                 >
                   <Play className="w-3.5 h-3.5 fill-current" />
-                  Start Listening
+                  {startLabel}
                 </button>
                 <button
                   onClick={() => onOpenReviewModal(activeRanked.book)}

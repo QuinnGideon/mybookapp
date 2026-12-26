@@ -1,28 +1,37 @@
 import { useEffect, useState, useCallback } from 'react';
 import { SEED_BOOKS, SEED_INFLUENCES } from '../data/seedData';
-import type { AppSettings, BookItem, BookStatus, InfluenceItem } from '../types';
+import { TRAIT_LABELS, type AppSettings, type BookItem, type BookStatus, type InfluenceItem } from '../types';
 
 const STORAGE_KEY = 'foliofreq_state_v2';
 const LEGACY_KEY = 'foliofreq_state_v1';
 
-const DEFAULT_SETTINGS: AppSettings = {
-  exploreLevel: 22, // Starts leaning Exploit (78% Exploit / 22% Explore)
+export const DEFAULT_SETTINGS: AppSettings = {
+  exploreLevel: 22,
   standaloneOrBook1Only: true,
   gearFilter: 'all',
+  readingFormat: 'audiobooks',
   geminiApiKey: '',
 };
 
-interface PersistedState {
+export interface PersistedState {
   books: BookItem[];
   influences: InfluenceItem[];
+  customTraits: Record<string, string>;
   settings: AppSettings;
+}
+
+export function detectExistingLocalLibrary(): boolean {
+  try {
+    return Boolean(localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_KEY));
+  } catch {
+    return false;
+  }
 }
 
 function loadState(): PersistedState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
-      // Carry over any saved Gemini API key from v1 if present
       let legacyApiKey = '';
       try {
         const legacy = localStorage.getItem(LEGACY_KEY);
@@ -33,31 +42,36 @@ function loadState(): PersistedState {
       } catch {
         // ignore
       }
+      // Fresh browsers start blank; existing devices keep their local library
       return {
-        books: SEED_BOOKS,
-        influences: SEED_INFLUENCES,
+        books: [],
+        influences: [],
+        customTraits: {},
         settings: { ...DEFAULT_SETTINGS, geminiApiKey: legacyApiKey },
       };
     }
     const parsed = JSON.parse(raw) as Partial<PersistedState>;
     return {
-      books: Array.isArray(parsed.books) && parsed.books.length > 0 ? parsed.books : SEED_BOOKS,
-      influences:
-        Array.isArray(parsed.influences) && parsed.influences.length > 0
-          ? parsed.influences
-          : SEED_INFLUENCES,
+      books: Array.isArray(parsed.books) ? parsed.books : [],
+      influences: Array.isArray(parsed.influences) ? parsed.influences : [],
+      customTraits:
+        parsed.customTraits && Object.keys(parsed.customTraits).length > 0
+          ? parsed.customTraits
+          : { ...TRAIT_LABELS },
       settings: { ...DEFAULT_SETTINGS, ...(parsed.settings ?? {}) },
     };
   } catch {
     return {
-      books: SEED_BOOKS,
-      influences: SEED_INFLUENCES,
+      books: [],
+      influences: [],
+      customTraits: {},
       settings: DEFAULT_SETTINGS,
     };
   }
 }
 
 export function useTasteStore() {
+  const [hasExistingLocalLibrary] = useState<boolean>(detectExistingLocalLibrary);
   const [state, setState] = useState<PersistedState>(loadState);
 
   useEffect(() => {
@@ -148,10 +162,27 @@ export function useTasteStore() {
     }));
   }, []);
 
+  const replaceAllState = useCallback((next: Partial<PersistedState>) => {
+    setState((prev) => ({
+      books: Array.isArray(next.books) ? next.books : prev.books,
+      influences: Array.isArray(next.influences) ? next.influences : prev.influences,
+      customTraits:
+        next.customTraits && Object.keys(next.customTraits).length > 0
+          ? next.customTraits
+          : prev.customTraits,
+      settings: {
+        ...DEFAULT_SETTINGS,
+        ...prev.settings,
+        ...(next.settings ?? {}),
+        geminiApiKey: prev.settings.geminiApiKey,
+      },
+    }));
+  }, []);
+
   const exportBackup = useCallback(() => {
     const safeExport = {
       ...state,
-      settings: { ...state.settings, geminiApiKey: '' }, // Never export API key in backup
+      settings: { ...state.settings, geminiApiKey: '' },
     };
     const blob = new Blob([JSON.stringify(safeExport, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -171,10 +202,15 @@ export function useTasteStore() {
       setState((prev) => ({
         books: parsed.books!,
         influences: parsed.influences!,
+        customTraits:
+          parsed.customTraits && Object.keys(parsed.customTraits).length > 0
+            ? parsed.customTraits
+            : prev.customTraits,
         settings: {
+          ...DEFAULT_SETTINGS,
           ...prev.settings,
           ...(parsed.settings ?? {}),
-          geminiApiKey: prev.settings.geminiApiKey, // Preserve existing key
+          geminiApiKey: prev.settings.geminiApiKey,
         },
       }));
       return { ok: true };
@@ -187,6 +223,7 @@ export function useTasteStore() {
     setState((prev) => ({
       books: SEED_BOOKS,
       influences: SEED_INFLUENCES,
+      customTraits: { ...TRAIT_LABELS },
       settings: { ...DEFAULT_SETTINGS, geminiApiKey: prev.settings.geminiApiKey },
     }));
   }, []);
@@ -194,7 +231,9 @@ export function useTasteStore() {
   return {
     books: state.books,
     influences: state.influences,
+    customTraits: state.customTraits,
     settings: state.settings,
+    hasExistingLocalLibrary,
     updateSettings,
     updateBookStatus,
     updateBookReview,
@@ -203,6 +242,7 @@ export function useTasteStore() {
     addInfluence,
     updateInfluenceWeight,
     removeInfluence,
+    replaceAllState,
     exportBackup,
     importBackup,
     resetToSeed,

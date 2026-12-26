@@ -6,25 +6,34 @@ import { ListeningDeck } from './components/ListeningDeck';
 import { TasteGraphView } from './components/TasteGraphView';
 import { LibraryView } from './components/LibraryView';
 import { OnboardingGuide } from './components/OnboardingGuide';
+import { AuthView } from './components/AuthView';
+import { NewUserSetup } from './components/NewUserSetup';
 import {
   AddBookModal,
   AddInfluenceModal,
   ReviewModal,
   SettingsModal,
 } from './components/Modals';
-import { discoverNewRecommendations, generateBookSummaries, importFromChatText } from './services/geminiService';
+import {
+  discoverNewRecommendations,
+  generateBookSummaries,
+  generateStarterProfile,
+  importFromChatText,
+} from './services/geminiService';
 import { parseLibbyExport } from './utils/libbyCsv';
-import type { BookItem, BookStatus } from './types';
+import { friendlyErrorMessage } from './utils/friendlyErrors';
+import type { AuthUser, BookItem, BookStatus, MediaType, ReadingFormat } from './types';
 
 type ActiveTab = 'deck' | 'graph' | 'library';
 const ONBOARDED_KEY = 'foliofreq_onboarded_v1';
-const SYNC_KEY_STORAGE = 'foliofreq_sync_key';
 
 export default function App() {
   const {
     books,
     influences,
+    customTraits,
     settings,
+    hasExistingLocalLibrary,
     updateSettings,
     updateBookStatus,
     updateBookReview,
@@ -33,19 +42,19 @@ export default function App() {
     addInfluence,
     updateInfluenceWeight,
     removeInfluence,
+    replaceAllState,
     exportBackup,
     importBackup,
     resetToSeed,
   } = useTasteStore();
 
+  // Auth & Profile lifecycle
+  const [authLoading, setAuthLoading] = useState(true);
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [needsProfileSetup, setNeedsProfileSetup] = useState(false);
+
   const [activeTab, setActiveTab] = useState<ActiveTab>('deck');
-  const [showOnboarding, setShowOnboarding] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(ONBOARDED_KEY) !== '1';
-    } catch {
-      return false;
-    }
-  });
+  const [showOnboarding, setShowOnboarding] = useState<boolean>(false);
   const [showAddInfluence, setShowAddInfluence] = useState(false);
   const [showAddBook, setShowAddBook] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -55,6 +64,11 @@ export default function App() {
   const [isFillingSummaries, setIsFillingSummaries] = useState(false);
   const [summaryStatus, setSummaryStatus] = useState<string | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
+
+  const [syncState, setSyncState] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const skipNextAutoPush = useRef(true);
+
   const [toast, setToast] = useState<{
     message: string;
     undo?: () => void;
@@ -67,64 +81,25 @@ export default function App() {
     toastTimer.current = window.setTimeout(() => setToast(null), 5000);
   };
 
-  const handleStatusChangeWithToast = (
-    id: string,
-    nextStatus: BookStatus,
-    extra?: { userRating?: number; userReview?: string }
-  ) => {
-    const existing = books.find((b) => b.id === id);
-    const prevStatus = existing?.status;
-    updateBookStatus(id, nextStatus, extra);
-    if (!existing) return;
-
-    const statusLabel: Record<BookStatus, string> = {
-      listening: `Moved “${existing.title}” to Currently Listening at the top.`,
-      queued: `Saved “${existing.title}” to Listening & Saved.`,
-      recommended: `Moved “${existing.title}” back to your recommendations.`,
-      finished: `Marked “${existing.title}” as Finished.`,
-      skipped: `Passed on “${existing.title}” (moved to My Books → Passed).`,
-    };
-    showToast(
-      statusLabel[nextStatus],
-      prevStatus && prevStatus !== nextStatus
-        ? () => updateBookStatus(id, prevStatus)
-        : undefined
-    );
-  };
-
-  // Automatic Cross-Device Cloud Sync state
-  const [syncKey, setSyncKey] = useState<string>(() => {
-    try {
-      return localStorage.getItem(SYNC_KEY_STORAGE) ?? '';
-    } catch {
-      return '';
-    }
-  });
-  const [syncState, setSyncState] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
-  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
-  const skipNextAutoPush = useRef(true);
-
-  const closeOnboarding = () => {
-    setShowOnboarding(false);
-    try {
-      localStorage.setItem(ONBOARDED_KEY, '1');
-    } catch {
-      // ignore
-    }
-  };
-
-  const pushStateToCloud = async (key: string) => {
+  const pushStateToCloud = async (overridePayload?: {
+    books: BookItem[];
+    influences: typeof influences;
+    customTraits: Record<string, string>;
+    settings: typeof settings;
+  }) => {
     setSyncState('syncing');
+    const bodyData = overridePayload ?? {
+      books,
+      influences,
+      customTraits,
+      settings: { ...settings, geminiApiKey: '' },
+    };
     const res = await fetch('/api/state', {
       method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-foliofreq-sync-key': key,
-      },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        books,
-        influences,
-        settings: { ...settings, geminiApiKey: '' },
+        ...bodyData,
+        settings: { ...bodyData.settings, geminiApiKey: '' },
       }),
     });
     const data = await res.json();
@@ -136,77 +111,202 @@ export default function App() {
     setLastSyncedAt(new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
   };
 
-  const pullStateFromCloud = async (key: string): Promise<boolean> => {
+  const loadUserCloudProfile = async (): Promise<boolean> => {
     setSyncState('syncing');
-    const res = await fetch('/api/state', {
-      method: 'GET',
-      headers: { 'x-foliofreq-sync-key': key },
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setSyncState('error');
-      throw new Error(data.error || `Pull failed (${res.status})`);
-    }
-    if (!data.found || !data.payload) {
+    try {
+      const res = await fetch('/api/state', { method: 'GET' });
+      const data = await res.json();
+      if (!res.ok) {
+        setSyncState('error');
+        return false;
+      }
+      if (!data.found || !data.payload) {
+        setSyncState('idle');
+        return false;
+      }
+      skipNextAutoPush.current = true;
+      replaceAllState(data.payload);
+      setSyncState('synced');
+      setLastSyncedAt(new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
+      return true;
+    } catch {
       setSyncState('idle');
       return false;
     }
-    skipNextAutoPush.current = true;
-    const imported = importBackup(JSON.stringify(data.payload));
-    if (!imported.ok) {
-      setSyncState('error');
-      throw new Error(imported.error || 'Failed to apply cloud data');
-    }
-    setSyncState('synced');
-    setLastSyncedAt(new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
-    return true;
   };
 
-  // Auto-pull once on app launch if sync is already connected
+  // Check session on launch
   useEffect(() => {
-    if (!syncKey) return;
-    pullStateFromCloud(syncKey).catch(() => {
-      // Stay usable offline even if network is unavailable
-      setSyncState('idle');
-    });
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch('/api/auth', { method: 'GET' });
+        if (!res.ok) {
+          if (active) setAuthLoading(false);
+          return;
+        }
+        const data = (await res.json()) as { user?: AuthUser | null };
+        if (active && data?.user) {
+          setUser(data.user);
+          const hasCloudProfile = await loadUserCloudProfile();
+          if (active) {
+            setNeedsProfileSetup(!hasCloudProfile);
+          }
+        }
+      } catch {
+        // offline or local dev without /api/auth
+      } finally {
+        if (active) setAuthLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Auto-push (debounced 1.5s) whenever library/influences/settings change while connected
+  // Auto-push (debounced 1.2s) whenever library/influences/settings change while signed in & set up
   useEffect(() => {
-    if (!syncKey) return;
+    if (!user || needsProfileSetup) return;
     if (skipNextAutoPush.current) {
       skipNextAutoPush.current = false;
       return;
     }
     const timer = window.setTimeout(() => {
-      pushStateToCloud(syncKey).catch(() => {
+      pushStateToCloud().catch(() => {
         setSyncState('error');
       });
-    }, 1500);
+    }, 1200);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [books, influences, settings, syncKey]);
+  }, [books, influences, customTraits, settings, user, needsProfileSetup]);
 
-  const handleConnectSync = async (newKey: string): Promise<'pulled' | 'pushed'> => {
-    const found = await pullStateFromCloud(newKey);
-    localStorage.setItem(SYNC_KEY_STORAGE, newKey);
-    setSyncKey(newKey);
-    if (found) return 'pulled';
-    await pushStateToCloud(newKey);
-    return 'pushed';
+  const handleAuthenticated = async (authedUser: AuthUser, isNewSignup: boolean) => {
+    setUser(authedUser);
+    if (isNewSignup) {
+      setNeedsProfileSetup(true);
+      return;
+    }
+    const found = await loadUserCloudProfile();
+    setNeedsProfileSetup(!found);
   };
 
-  const handleDisconnectSync = () => {
-    localStorage.removeItem(SYNC_KEY_STORAGE);
-    setSyncKey('');
+  const handleSignOut = async () => {
+    try {
+      await fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'logout' }),
+      });
+    } catch {
+      // ignore
+    }
+    setUser(null);
+    setNeedsProfileSetup(false);
+    setShowSettings(false);
     setSyncState('idle');
     setLastSyncedAt(null);
   };
 
+  const handleKeepLocalLibrary = async (format: ReadingFormat) => {
+    const updatedSettings = { ...settings, readingFormat: format };
+    updateSettings({ readingFormat: format });
+    await pushStateToCloud({
+      books,
+      influences,
+      customTraits,
+      settings: updatedSettings,
+    });
+    setNeedsProfileSetup(false);
+    showToast('Your library is now synced to your account!');
+  };
+
+  const handleMigrateFromLegacyPhrase = async (phrase: string): Promise<boolean> => {
+    const res = await fetch(
+      `/api/state?migrateKey=${encodeURIComponent(phrase)}`,
+      { method: 'GET' }
+    );
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Could not import that sync phrase.');
+    if (!data.found || !data.payload) return false;
+    skipNextAutoPush.current = true;
+    replaceAllState(data.payload);
+    await pushStateToCloud(data.payload);
+    setNeedsProfileSetup(false);
+    showToast('Imported your synced library into your account!');
+    return true;
+  };
+
+  const handleBuildProfileWithAI = async (
+    format: ReadingFormat,
+    favorites: Array<{ title: string; type: MediaType; note?: string }>,
+    dislikes: string[]
+  ) => {
+    const starter = await generateStarterProfile(settings.geminiApiKey, format, favorites, dislikes);
+    const nextSettings = {
+      ...settings,
+      readingFormat: format,
+      exploreLevel: 22,
+      gearFilter: 'all' as const,
+      standaloneOrBook1Only: true,
+    };
+    skipNextAutoPush.current = true;
+    replaceAllState({
+      books: starter.books,
+      influences: starter.influences,
+      customTraits: starter.customTraits,
+      settings: nextSettings,
+    });
+    await pushStateToCloud({
+      books: starter.books,
+      influences: starter.influences,
+      customTraits: starter.customTraits,
+      settings: nextSettings,
+    });
+    setNeedsProfileSetup(false);
+    if (localStorage.getItem(ONBOARDED_KEY) !== '1') {
+      setShowOnboarding(true);
+    }
+    showToast(`Built your Taste Profile with ${starter.books.length} tailored starter books!`);
+  };
+
+  const closeOnboarding = () => {
+    setShowOnboarding(false);
+    try {
+      localStorage.setItem(ONBOARDED_KEY, '1');
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleStatusChangeWithToast = (
+    id: string,
+    nextStatus: BookStatus,
+    extra?: { userRating?: number; userReview?: string }
+  ) => {
+    const existing = books.find((b) => b.id === id);
+    const prevStatus = existing?.status;
+    updateBookStatus(id, nextStatus, extra);
+    if (!existing) return;
+
+    const activeLabel =
+      settings.readingFormat === 'books' ? 'Currently Reading' : 'Currently Listening';
+    const statusLabel: Record<BookStatus, string> = {
+      listening: `Moved “${existing.title}” to ${activeLabel} at the top.`,
+      queued: `Saved “${existing.title}” to Listening & Saved.`,
+      recommended: `Moved “${existing.title}” back to your recommendations.`,
+      finished: `Marked “${existing.title}” as Finished.`,
+      skipped: `Passed on “${existing.title}” (moved to My Books → Passed).`,
+    };
+    showToast(
+      statusLabel[nextStatus],
+      prevStatus && prevStatus !== nextStatus ? () => updateBookStatus(id, prevStatus) : undefined
+    );
+  };
+
   const rankedBooks = useMemo(
-    () => rankRecommendations(books, influences, settings),
-    [books, influences, settings]
+    () => rankRecommendations(books, influences, settings, customTraits),
+    [books, influences, settings, customTraits]
   );
 
   const stats = useMemo(() => {
@@ -221,26 +321,28 @@ export default function App() {
     setIsDiscovering(true);
     setAiError(null);
     try {
-      const fresh = await discoverNewRecommendations(
+      const res = await discoverNewRecommendations(
         settings.geminiApiKey,
         books,
         influences,
-        settings
+        settings,
+        customTraits
       );
-      addBooks(fresh);
+      addBooks(res.books);
+      showToast(
+        `Added ${res.books.length} new tailored book picks!${
+          typeof res.remainingToday === 'number' ? ` (${res.remainingToday} AI actions left today)` : ''
+        }`
+      );
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Could not fetch new picks.';
-      setAiError(msg);
-      if (msg.toLowerCase().includes('api key')) {
-        setShowSettings(true);
-      }
+      setAiError(friendlyErrorMessage(err));
     } finally {
       setIsDiscovering(false);
     }
   };
 
   const handleImportChatWithAI = async (rawText: string) => {
-    const res = await importFromChatText(settings.geminiApiKey, rawText);
+    const res = await importFromChatText(settings.geminiApiKey, rawText, customTraits);
     if (res.books.length > 0) addBooks(res.books);
     for (const inf of res.influences) {
       addInfluence(inf);
@@ -253,22 +355,22 @@ export default function App() {
     setIsFillingSummaries(true);
     setSummaryStatus(null);
     try {
-      const patches = await generateBookSummaries(settings.geminiApiKey, targetBooks);
-      updateBooksBatch(patches);
+      const res = await generateBookSummaries(settings.geminiApiKey, targetBooks, customTraits);
+      updateBooksBatch(res.patches);
       if (reviewingBook) {
-        const match = patches.find((p) => p.id === reviewingBook.id);
+        const match = res.patches.find((p) => p.id === reviewingBook.id);
         if (match) {
           setReviewingBook((prev) => (prev ? { ...prev, ...match.patch } : null));
         }
       }
       setSummaryStatus(
-        patches.length > 0
-          ? `Added plot summaries for ${patches.length} book${patches.length === 1 ? '' : 's'}!`
-          : 'No summaries were returned—try again in a moment.'
+        res.patches.length > 0
+          ? `Added plot summaries for ${res.patches.length} book${res.patches.length === 1 ? '' : 's'}!`
+          : 'No summaries were returned—give it another try in a moment.'
       );
-      return patches.length;
+      return res.patches.length;
     } catch (err) {
-      setSummaryStatus(err instanceof Error ? err.message : 'Could not fetch book summaries.');
+      setSummaryStatus(friendlyErrorMessage(err, 'Could not fetch book summaries right now.'));
       return 0;
     } finally {
       setIsFillingSummaries(false);
@@ -279,9 +381,8 @@ export default function App() {
     const res = parseLibbyExport(rawText, fileName, books);
     if (res.newBooks.length > 0) {
       addBooks(res.newBooks);
-      // Automatically fetch memory-jogger summaries in the background for newly imported Libby books
       handleFillSummaries(res.newBooks).catch(() => {
-        // user can always click "Fill Missing Summaries" later if offline
+        // user can click "Fill Missing Summaries" later
       });
     }
     for (const upd of res.statusUpdates) {
@@ -289,6 +390,48 @@ export default function App() {
     }
     return { newCount: res.newBooks.length, updatedCount: res.statusUpdates.length };
   };
+
+  // Loading session check
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-[#F5F0E6] text-[#1C1814] flex items-center justify-center p-6">
+        <div className="text-center space-y-3">
+          <div className="w-11 h-11 mx-auto rounded-xl bg-[#1C1814] text-[#F5F0E6] flex items-center justify-center font-editorial font-bold text-xl shadow-[3px_3px_0_#C2410C] animate-pulse">
+            F
+          </div>
+          <div className="font-tech text-xs text-[#665B4F]">Loading your library…</div>
+        </div>
+      </div>
+    );
+  }
+
+  // Not signed in -> Auth Screen
+  if (!user) {
+    return <AuthView onAuthenticated={handleAuthenticated} />;
+  }
+
+  // Signed in but brand-new empty cloud profile -> 30-second Taste Setup
+  if (needsProfileSetup) {
+    return (
+      <NewUserSetup
+        userName={user.name}
+        hasLocalLibrary={hasExistingLocalLibrary && books.length > 0}
+        localBookCount={books.length}
+        localInfluenceCount={influences.length}
+        onKeepLocalLibrary={handleKeepLocalLibrary}
+        onMigrateFromLegacyPhrase={handleMigrateFromLegacyPhrase}
+        onBuildProfileWithAI={handleBuildProfileWithAI}
+        onSignOut={handleSignOut}
+      />
+    );
+  }
+
+  const formatBadge =
+    settings.readingFormat === 'audiobooks'
+      ? 'AUDIOBOOK PICKS'
+      : settings.readingFormat === 'books'
+        ? 'BOOK PICKS'
+        : 'BOOKS & AUDIO';
 
   return (
     <div className="min-h-screen bg-[#F5F0E6] text-[#1C1814] pb-24 sm:pb-12">
@@ -305,7 +448,7 @@ export default function App() {
                   FolioFreq
                 </h1>
                 <span className="hidden lg:inline-block whitespace-nowrap font-tech text-[10px] uppercase px-1.5 py-0.5 rounded bg-[#EDE6D8] border border-[#D8CEBE] text-[#665B4F]">
-                  AUDIOBOOK PICKS
+                  {formatBadge}
                 </span>
               </div>
               <div className="font-tech text-[10px] text-[#665B4F] mt-1 whitespace-nowrap truncate">
@@ -348,16 +491,12 @@ export default function App() {
             </button>
             <button
               onClick={() => setShowSettings(true)}
-              title={syncKey ? 'Cloud auto-sync is active' : 'Set up phone & laptop sync'}
-              className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 ${
-                syncKey
-                  ? 'bg-[#2F5D50]/10 border-[#2F5D50]/40 text-[#2F5D50]'
-                  : 'bg-[#EDE6D8] hover:bg-[#E2D8C5] border-[#D8CEBE] text-[#4E453C]'
-              }`}
+              title={syncState === 'synced' ? 'Auto-synced to your account' : 'Account & Sync'}
+              className="px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 bg-[#2F5D50]/10 border-[#2F5D50]/40 text-[#2F5D50]"
             >
               <Cloud className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">
-                {syncKey ? (syncState === 'syncing' ? 'Syncing…' : 'Synced') : 'Sync'}
+                {syncState === 'syncing' ? 'Syncing…' : 'Synced'}
               </span>
             </button>
             <button
@@ -370,13 +509,10 @@ export default function App() {
             </button>
             <button
               onClick={() => setShowSettings(true)}
-              aria-label="Open Settings"
-              className="p-2 rounded-lg bg-[#EDE6D8] hover:bg-[#E2D8C5] border border-[#D8CEBE] text-[#1C1814] transition cursor-pointer relative"
+              aria-label="Open Account & Settings"
+              className="p-2 rounded-lg bg-[#EDE6D8] hover:bg-[#E2D8C5] border border-[#D8CEBE] text-[#1C1814] transition cursor-pointer"
             >
               <Settings className="w-4 h-4" />
-              {settings.geminiApiKey && (
-                <span className="w-2 h-2 rounded-full bg-[#2F5D50] absolute top-1 right-1" />
-              )}
             </button>
           </div>
         </div>
@@ -405,6 +541,7 @@ export default function App() {
             influences={influences}
             books={books}
             rankedBooks={rankedBooks}
+            customTraits={customTraits}
             onUpdateWeight={updateInfluenceWeight}
             onRemoveInfluence={removeInfluence}
             onOpenAddInfluence={() => setShowAddInfluence(true)}
@@ -473,14 +610,12 @@ export default function App() {
 
       {/* Modals */}
       {showOnboarding && (
-        <OnboardingGuide
-          onClose={closeOnboarding}
-          onJumpToTab={(tab) => setActiveTab(tab)}
-        />
+        <OnboardingGuide onClose={closeOnboarding} onJumpToTab={(tab) => setActiveTab(tab)} />
       )}
 
       {showAddInfluence && (
         <AddInfluenceModal
+          customTraits={customTraits}
           onClose={() => setShowAddInfluence(false)}
           onSave={(inf) => addInfluence(inf)}
         />
@@ -502,7 +637,10 @@ export default function App() {
           }}
           onSave={(bookId, rating, review, markFinished) => {
             if (markFinished) {
-              handleStatusChangeWithToast(bookId, 'finished', { userRating: rating, userReview: review });
+              handleStatusChangeWithToast(bookId, 'finished', {
+                userRating: rating,
+                userReview: review,
+              });
             } else {
               updateBookReview(bookId, rating, review);
             }
@@ -512,8 +650,8 @@ export default function App() {
 
       {showSettings && (
         <SettingsModal
+          user={user}
           settings={settings}
-          syncKey={syncKey}
           syncState={syncState}
           lastSyncedAt={lastSyncedAt}
           onUpdateSettings={updateSettings}
@@ -522,9 +660,8 @@ export default function App() {
           onResetToSeed={resetToSeed}
           onImportChatWithAI={handleImportChatWithAI}
           onImportLibbyFile={handleImportLibbyFile}
-          onConnectSync={handleConnectSync}
-          onDisconnectSync={handleDisconnectSync}
-          onManualSyncNow={() => pushStateToCloud(syncKey)}
+          onManualSyncNow={() => pushStateToCloud()}
+          onSignOut={handleSignOut}
           onClose={() => setShowSettings(false)}
         />
       )}

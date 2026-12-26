@@ -8,60 +8,63 @@ import type {
 } from '../types';
 
 /**
- * Computes the user's live Taste Trait profile (0-100 per trait) from:
- * 1. Cross-media influences (Movies, TV, Anime) weighted by user weight & sentiment
- * 2. Finished books (4-5 star books reinforce traits; 1-2 star books dampen them)
+ * Computes the user's live Taste Trait profile (0-100 per trait) dynamically from
+ * whatever traits exist in their movies, shows, anime, books, and customTraits.
  */
 export function computeTraitProfile(
   influences: InfluenceItem[],
-  books: BookItem[]
+  books: BookItem[],
+  customTraits?: Record<string, string>
 ): Record<TasteTrait, number> {
-  const scores: Record<TasteTrait, number> = {
-    'strategic-chess': 10,
-    'messy-reality': 10,
-    'relentless-pace': 10,
-    'institutional-rot': 10,
-    'unreliable-reality': 10,
-    'tragic-utilitarian': 10,
-    'sharp-dialogue': 10,
-    'historical-depth': 10,
-    'small-cast': 10,
-    'commanding-narration': 10,
-    'competence-craft': 10,
+  const scores: Record<TasteTrait, number> = {};
+
+  const ensureTrait = (t: string) => {
+    if (scores[t] === undefined) scores[t] = 10;
   };
+
+  if (customTraits) {
+    for (const key of Object.keys(customTraits)) ensureTrait(key);
+  }
+  for (const inf of influences) {
+    for (const t of inf.traits) ensureTrait(t);
+  }
+  for (const book of books) {
+    for (const t of book.traits) ensureTrait(t);
+  }
 
   for (const inf of influences) {
     const mult = inf.sentiment === 'loved' ? 1.0 : inf.sentiment === 'liked' ? 0.65 : -0.6;
     for (const trait of inf.traits) {
-      scores[trait] = Math.max(0, scores[trait] + (inf.weight / 100) * 18 * mult);
+      scores[trait] = Math.max(0, (scores[trait] ?? 10) + (inf.weight / 100) * 18 * mult);
     }
   }
 
   for (const book of books) {
     if (book.status !== 'finished' || !book.userRating || book.shelf !== 'leisure') continue;
-    const delta = (book.userRating - 3) * 8; // 5★ -> +16, 4★ -> +8, 3★ -> 0, 2★ -> -8
+    const delta = (book.userRating - 3) * 8;
     for (const trait of book.traits) {
-      scores[trait] = Math.max(0, scores[trait] + delta);
+      scores[trait] = Math.max(0, (scores[trait] ?? 10) + delta);
     }
   }
 
-  // Normalize to 0-100
-  const maxVal = Math.max(1, ...Object.values(scores));
-  for (const key of Object.keys(scores) as TasteTrait[]) {
+  const values = Object.values(scores);
+  const maxVal = Math.max(1, ...values);
+  for (const key of Object.keys(scores)) {
     scores[key] = Math.round((scores[key] / maxVal) * 100);
   }
   return scores;
 }
 
 /**
- * Ranks unread/queued leisure books using the live Taste Graph + Exploit/Explore dial.
+ * Ranks unread/queued leisure books using the live Taste Profile + Discovery Dial.
  */
 export function rankRecommendations(
   books: BookItem[],
   influences: InfluenceItem[],
-  settings: AppSettings
+  settings: AppSettings,
+  customTraits?: Record<string, string>
 ): RankedBook[] {
-  const traitProfile = computeTraitProfile(influences, books);
+  const traitProfile = computeTraitProfile(influences, books, customTraits);
   const influenceMap = new Map(influences.map((i) => [i.id, i]));
   const finishedFavorites = books.filter(
     (b) => b.shelf === 'leisure' && b.status === 'finished' && (b.userRating ?? 0) >= 4.5
@@ -79,7 +82,11 @@ export function rankRecommendations(
       if (!ok) return false;
     }
 
-    if (settings.gearFilter === 'high-velocity' && b.gear !== 'high-velocity' && b.gear !== 'epic-strategy') {
+    if (
+      settings.gearFilter === 'high-velocity' &&
+      b.gear !== 'high-velocity' &&
+      b.gear !== 'epic-strategy'
+    ) {
       return false;
     }
     if (settings.gearFilter === 'psychological' && b.gear !== 'psychological') {
@@ -93,13 +100,11 @@ export function rankRecommendations(
   });
 
   const ranked: RankedBook[] = candidates.map((book) => {
-    // 1. Trait alignment score (0 - 100)
     const traitAvg =
       book.traits.length > 0
-        ? book.traits.reduce((acc, t) => acc + (traitProfile[t] ?? 50), 0) / book.traits.length
+        ? book.traits.reduce((acc, t) => acc + (traitProfile[t] ?? 55), 0) / book.traits.length
         : 65;
 
-    // 2. Direct influence link boost & attribution breakdown
     const rawAttributions: Array<{
       id: string;
       title: string;
@@ -122,12 +127,16 @@ export function rankRecommendations(
       });
     }
 
-    // Also find top matching finished favorite audiobook (same author/narrator or shared traits)
     let bestFinishedMatch: { book: BookItem; score: number; reason: string } | null = null;
     for (const fav of finishedFavorites) {
       let score = 0;
       let reason = '';
-      if (fav.narrator && book.narrator && fav.narrator === book.narrator) {
+      if (
+        settings.readingFormat !== 'books' &&
+        fav.narrator &&
+        book.narrator &&
+        fav.narrator === book.narrator
+      ) {
         score += 95;
         reason = `Same narrator (${book.narrator}) you loved`;
       } else if (fav.author === book.author) {
@@ -137,7 +146,7 @@ export function rankRecommendations(
         const shared = book.traits.filter((t) => fav.traits.includes(t));
         if (shared.length >= 2) {
           score += shared.length * 24;
-          reason = `Shares ${shared.length} core traits with your ${fav.userRating}★ listen`;
+          reason = `Shares ${shared.length} core themes with your ${fav.userRating}★ favorite`;
         }
       }
       if (score > 0 && (!bestFinishedMatch || score > bestFinishedMatch.score)) {
@@ -156,7 +165,6 @@ export function rankRecommendations(
       });
     }
 
-    // Take top 3 attributions and normalize to 100%
     rawAttributions.sort((a, b) => b.rawScore - a.rawScore);
     const topSources = rawAttributions.slice(0, 3);
     const totalRaw = topSources.reduce((sum, s) => sum + s.rawScore, 0) || 1;
@@ -177,16 +185,12 @@ export function rankRecommendations(
       };
     });
 
-    // Base Match Score (72 - 98 range)
     const linkBonus = topSources.length > 0 ? Math.min(18, topSources[0].rawScore / 5.5) : 5;
     const matchScore = Math.min(
       98,
       Math.max(70, Math.round(traitAvg * 0.8 + linkBonus + (book.status === 'queued' ? 4 : 0)))
     );
 
-    // Exploit vs. Explore Dial Fit:
-    // At low exploreLevel (e.g. 22%), books with low exploreIndex & high matchScore dominate.
-    // At high exploreLevel (e.g. 80%), books with high exploreIndex (wildcards) rise to the top.
     const distFromDial = Math.abs(book.exploreIndex - settings.exploreLevel);
     const proximityScore = 100 - distFromDial;
     const exploitWeight = 1 - settings.exploreLevel / 100;
@@ -212,7 +216,7 @@ export function getDialModeLabel(exploreLevel: number): {
   if (exploreLevel <= 30) {
     return {
       title: 'Safe Bets',
-      subtitle: 'Right in your wheelhouse—closest to the books, shows, and narrators you love.',
+      subtitle: 'Right in your wheelhouse—closest to the books, shows, and themes you love.',
     };
   }
   if (exploreLevel <= 60) {

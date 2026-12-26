@@ -1,19 +1,10 @@
 export type MediaType = 'audiobook' | 'book' | 'tv' | 'movie' | 'anime';
 
-export type TasteTrait =
-  | 'strategic-chess'
-  | 'messy-reality'
-  | 'relentless-pace'
-  | 'institutional-rot'
-  | 'unreliable-reality'
-  | 'tragic-utilitarian'
-  | 'sharp-dialogue'
-  | 'historical-depth'
-  | 'small-cast'
-  | 'commanding-narration'
-  | 'competence-craft';
+export type TasteTrait = string;
 
-export const TRAIT_LABELS: Record<TasteTrait, string> = {
+export type ReadingFormat = 'audiobooks' | 'books' | 'both';
+
+export const TRAIT_LABELS: Record<string, string> = {
   'strategic-chess': '4D Chess & Strategy',
   'messy-reality': 'Consequence & Messy Reality',
   'relentless-pace': 'Relentless Pace',
@@ -26,6 +17,22 @@ export const TRAIT_LABELS: Record<TasteTrait, string> = {
   'commanding-narration': 'Commanding Narration',
   'competence-craft': 'Competence & Tradecraft',
 };
+
+export function getTraitLabel(trait: string, customTraits?: Record<string, string>): string {
+  if (customTraits && customTraits[trait]) return customTraits[trait];
+  if (TRAIT_LABELS[trait]) return TRAIT_LABELS[trait];
+  return trait
+    .split(/[-_\s]+/)
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+}
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  name: string;
+}
 
 export interface InfluenceItem {
   id: string;
@@ -59,6 +66,7 @@ export interface BookItem {
   narrator?: string;
   duration?: string;
   durationHours?: number;
+  pageCount?: number;
   format: 'audiobook' | 'kindle' | 'print';
   shelf: 'leisure' | 'work';
   status: BookStatus;
@@ -66,7 +74,7 @@ export interface BookItem {
   seriesName?: string;
   gear: BookGear;
   smallCast?: boolean;
-  exploreIndex: number; // 0 = pure exploit, 100 = wildcard explore
+  exploreIndex: number; // 0 = pure safe bet, 100 = wildcard surprise
   traits: TasteTrait[];
   pitch: string;
   influenceLinks: InfluenceLink[];
@@ -88,14 +96,15 @@ export interface ComputedSourceAttribution {
 export interface RankedBook {
   book: BookItem;
   matchScore: number; // 0 - 99
-  dialFitScore: number; // Combined score tuned to current Exploit/Explore dial
+  dialFitScore: number;
   attributions: ComputedSourceAttribution[];
   isWildcard: boolean;
 }
 
 export interface AppSettings {
-  exploreLevel: number; // 0 - 100 (default 22 = 78% Exploit / 22% Explore)
+  exploreLevel: number; // 0 - 100 (default 22 = 78% familiar / 22% fresh)
   standaloneOrBook1Only: boolean;
   gearFilter: 'all' | 'high-velocity' | 'psychological' | 'small-cast';
+  readingFormat: ReadingFormat;
   geminiApiKey: string;
 }
