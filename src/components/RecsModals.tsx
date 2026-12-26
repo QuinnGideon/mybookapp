@@ -21,6 +21,8 @@ export interface SharedBookPayload {
   narrator?: string;
   duration?: string;
   pageCount?: number;
+  coverUrl?: string;
+  previewUrl?: string;
   format?: 'audiobook' | 'kindle' | 'print';
   seriesPosition?: BookItem['seriesPosition'];
   gear?: BookItem['gear'];
