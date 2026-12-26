@@ -72,7 +72,19 @@ export const NewUserSetup: React.FC<NewUserSetupProps> = ({
   };
 
   const handleBuild = async () => {
-    if (favorites.length < 2) {
+    // Auto-include any title still typed in the input box so users never get stuck forgetting "+ Add"
+    const effectiveFavorites = [...favorites];
+    const pendingTitle = favTitle.trim();
+    if (
+      pendingTitle &&
+      !effectiveFavorites.some((f) => f.title.toLowerCase() === pendingTitle.toLowerCase())
+    ) {
+      effectiveFavorites.push({ title: pendingTitle, type: favType });
+      setFavorites(effectiveFavorites);
+      setFavTitle('');
+    }
+
+    if (effectiveFavorites.length < 2) {
       setError('Add at least 2 movies, shows, or books you enjoyed so we can tailor your picks.');
       return;
     }
@@ -83,13 +95,16 @@ export const NewUserSetup: React.FC<NewUserSetupProps> = ({
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean);
-      await onBuildProfileWithAI(format, favorites, dislikes);
+      await onBuildProfileWithAI(format, effectiveFavorites, dislikes);
     } catch (err) {
       setError(friendlyErrorMessage(err));
     } finally {
       setBusy(false);
     }
   };
+
+  const pendingCount = favTitle.trim() ? 1 : 0;
+  const totalCount = favorites.length + pendingCount;
 
   const handleMigratePhrase = async () => {
     if (legacyPhrase.trim().length < 6) {
@@ -177,6 +192,11 @@ export const NewUserSetup: React.FC<NewUserSetupProps> = ({
 
         {/* Main Setup Card */}
         <div className="bg-[#FBF8F1] border-2 border-[#1C1814] rounded-2xl p-5 sm:p-6 shadow-[5px_5px_0_#1C1814] space-y-6">
+          {/* Clear 3-step roadmap */}
+          <div className="bg-[#EDE6D8] border border-[#D8CEBE] rounded-xl px-3.5 py-2.5 text-xs text-[#3A3128] leading-relaxed">
+            <strong>How it works:</strong> Pick your format, drop in at least <strong>2 movies, shows, or books</strong> you loved, and we’ll instantly map your taste and pick <strong>8 starter books</strong>—from safe bets to wildcards.
+          </div>
+
           {/* Step 1: Reading Format */}
           <section className="space-y-2.5">
             <div className="font-tech text-[11px] uppercase tracking-wider font-bold text-[#665B4F]">
@@ -256,6 +276,9 @@ export const NewUserSetup: React.FC<NewUserSetupProps> = ({
                 <Plus className="w-3.5 h-3.5" /> Add
               </button>
             </div>
+            <div className="text-[11px] text-[#665B4F]">
+              Type a title and press <strong>Enter</strong> (or tap <strong>+ Add</strong>), or tap any idea below.
+            </div>
 
             {/* Selected Favorites */}
             {favorites.length > 0 && (
@@ -319,16 +342,23 @@ export const NewUserSetup: React.FC<NewUserSetupProps> = ({
           <div className="pt-2 space-y-3">
             <button
               type="button"
-              disabled={busy || favorites.length < 2}
+              disabled={busy || totalCount < 2}
               onClick={handleBuild}
               className="w-full py-3.5 rounded-xl bg-[#C2410C] hover:bg-[#9A3412] disabled:opacity-50 text-white text-sm font-semibold transition cursor-pointer flex items-center justify-center gap-2"
             >
               <Sparkles className="w-4 h-4" />
               {busy
-                ? 'Analyzing Your Taste & Picking 8 Starter Books…'
-                : `Build My Taste Profile (${favorites.length} added)`}
-              {!busy && <ArrowRight className="w-4 h-4" />}
+                ? 'Mapping Your Taste & Picking 8 Starter Books…'
+                : totalCount === 0
+                  ? 'Add at least 2 favorites above to continue'
+                  : totalCount === 1
+                    ? 'Add 1 more favorite to continue'
+                    : `Build My Book List (${totalCount} favorites)`}
+              {!busy && totalCount >= 2 && <ArrowRight className="w-4 h-4" />}
             </button>
+            <p className="text-[11px] text-center text-[#665B4F]">
+              Takes ~5 seconds. You can always add more movies, shows, or books later.
+            </p>
 
             {/* Optional legacy phrase import link */}
             <div className="text-center">
