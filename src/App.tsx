@@ -537,10 +537,7 @@ export default function App() {
     );
   }
 
-  const pendingRecsCount = useMemo(
-    () => receivedRecs.filter((r) => r.status === 'pending').length,
-    [receivedRecs]
-  );
+  const pendingRecsCount = receivedRecs.filter((r) => r.status === 'pending').length;
 
   const formatBadge =
     settings.readingFormat === 'audiobooks'
