@@ -224,6 +224,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         narrator: body.book.narrator ? String(body.book.narrator) : undefined,
         duration: body.book.duration ? String(body.book.duration) : undefined,
         pageCount: typeof body.book.pageCount === 'number' ? body.book.pageCount : undefined,
+        coverUrl: body.book.coverUrl ? String(body.book.coverUrl) : undefined,
+        previewUrl: body.book.previewUrl ? String(body.book.previewUrl) : undefined,
         format: body.book.format || 'audiobook',
         seriesPosition: body.book.seriesPosition || 'Standalone',
         gear: body.book.gear || 'high-velocity',

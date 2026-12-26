@@ -33,6 +33,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   let ogTitle = 'TasteShelf — Book Recommendation';
   let ogDesc = 'Open this book recommendation on TasteShelf and save it to your shelf.';
+  let imageUrl = `${origin}/og-card.png`;
 
   const databaseUrl = process.env.DATABASE_URL;
   if (databaseUrl && id) {
@@ -51,6 +52,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           narrator?: string;
           duration?: string;
           pageCount?: number;
+          coverUrl?: string;
           pitch?: string;
         };
         note: string;
@@ -61,6 +63,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const title = rec.book_payload?.title || 'a book';
         const author = rec.book_payload?.author ? ` by ${rec.book_payload.author}` : '';
         ogTitle = `${rec.sender_name} recommended “${title}”${author}`;
+        if (rec.book_payload?.coverUrl) {
+          imageUrl = rec.book_payload.coverUrl;
+        }
 
         const metaParts: string[] = [];
         if (rec.note) metaParts.push(`“${rec.note}”`);
@@ -76,7 +81,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
   }
 
-  const imageUrl = `${origin}/og-card.png`;
   const html = `<!doctype html>
 <html lang="en">
 <head>
@@ -89,14 +93,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   <meta property="og:title" content="${escapeHtml(ogTitle)}" />
   <meta property="og:description" content="${escapeHtml(ogDesc)}" />
   <meta property="og:image" content="${escapeHtml(imageUrl)}" />
-  <meta property="og:image:width" content="1200" />
-  <meta property="og:image:height" content="630" />
   <meta property="og:url" content="${escapeHtml(`${origin}/s/${id}`)}" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="${escapeHtml(ogTitle)}" />
   <meta name="twitter:description" content="${escapeHtml(ogDesc)}" />
   <meta name="twitter:image" content="${escapeHtml(imageUrl)}" />
-  <meta http-equiv="refresh" content="0;url=${escapeHtml(targetUrl)}" />
   <script>window.location.replace(${JSON.stringify(targetUrl)});</script>
 </head>
 <body style="background:#F5F0E6;color:#1C1814;font-family:Georgia,serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;text-align:center;">
