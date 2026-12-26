@@ -1,5 +1,5 @@
--- FolioFreq Multi-User Neon Postgres Schema
--- All tables are also auto-created idempotently by /api/auth, /api/state, and /api/ai.
+-- TasteShelf Multi-User Neon Postgres Schema
+-- All tables are also auto-created idempotently by /api/auth, /api/state, /api/ai, and /api/recs.
 
 CREATE TABLE IF NOT EXISTS foliofreq_users (
   id TEXT PRIMARY KEY,
@@ -27,4 +27,16 @@ CREATE TABLE IF NOT EXISTS foliofreq_ai_usage (
   usage_date TEXT NOT NULL,
   count INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (user_id, usage_date)
+);
+
+CREATE TABLE IF NOT EXISTS tasteshelf_recs (
+  id TEXT PRIMARY KEY,
+  sender_id TEXT NOT NULL REFERENCES foliofreq_users(id) ON DELETE CASCADE,
+  sender_name TEXT NOT NULL,
+  sender_email TEXT NOT NULL,
+  recipient_email TEXT NOT NULL,
+  book_payload JSONB NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'pending',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

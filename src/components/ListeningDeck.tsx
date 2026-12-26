@@ -15,6 +15,7 @@ import {
   ChevronDown,
   ChevronUp,
   BookOpen,
+  Share2,
 } from 'lucide-react';
 import type { AppSettings, BookItem, BookStatus, InfluenceItem, RankedBook } from '../types';
 import { getDialModeLabel } from '../engine/tasteEngine';
@@ -28,6 +29,7 @@ interface ListeningDeckProps {
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onUpdateBookStatus: (id: string, status: BookStatus) => void;
   onOpenReviewModal: (book: BookItem) => void;
+  onOpenShareModal: (book: BookItem) => void;
   onOpenAddInfluence: () => void;
   onDiscoverAI: () => Promise<void>;
   isDiscovering: boolean;
@@ -44,6 +46,7 @@ export const ListeningDeck: React.FC<ListeningDeckProps> = ({
   onUpdateSettings,
   onUpdateBookStatus,
   onOpenReviewModal,
+  onOpenShareModal,
   onOpenAddInfluence,
   onDiscoverAI,
   isDiscovering,
@@ -177,15 +180,25 @@ export const ListeningDeck: React.FC<ListeningDeckProps> = ({
                             {item.duration}
                           </span>
                         )}
-                        <a
-                          href={getLibbySearchUrl(item.title, item.author)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="ml-auto inline-flex items-center gap-1 text-[#FDE68A] hover:underline font-semibold"
-                        >
-                          <ExternalLink className="w-3 h-3" />
-                          Open in Libby
-                        </a>
+                        <div className="ml-auto flex items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() => onOpenShareModal(item)}
+                            className="inline-flex items-center gap-1 text-[#F5F0E6] hover:text-[#FDE68A] font-semibold cursor-pointer"
+                          >
+                            <Share2 className="w-3 h-3" />
+                            Recommend
+                          </button>
+                          <a
+                            href={getLibbySearchUrl(item.title, item.author)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-[#FDE68A] hover:underline font-semibold"
+                          >
+                            <ExternalLink className="w-3 h-3" />
+                            Open in Libby
+                          </a>
+                        </div>
                       </div>
 
                       {item.pitch && (
@@ -558,6 +571,13 @@ export const ListeningDeck: React.FC<ListeningDeckProps> = ({
                   <ExternalLink className="w-3.5 h-3.5 text-[#C2410C]" />
                   Find in Libby
                 </a>
+                <button
+                  onClick={() => onOpenShareModal(activeRanked.book)}
+                  className="px-3 py-2 rounded-lg bg-[#F5F0E6] hover:bg-[#EDE6D8] text-[#1C1814] text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 border border-[#D4C9B8]"
+                >
+                  <Share2 className="w-3.5 h-3.5 text-[#2F5D50]" />
+                  Recommend
+                </button>
                 <button
                   onClick={() => {
                     onUpdateBookStatus(activeRanked.book.id, 'skipped');

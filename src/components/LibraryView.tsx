@@ -9,6 +9,7 @@ import {
   Briefcase,
   ExternalLink,
   Sparkles,
+  Share2,
 } from 'lucide-react';
 import type { BookItem, BookStatus } from '../types';
 import { getLibbySearchUrl } from '../utils/libbyCsv';
@@ -27,6 +28,7 @@ interface LibraryViewProps {
   books: BookItem[];
   onUpdateBookStatus: (id: string, status: BookStatus) => void;
   onOpenReviewModal: (book: BookItem) => void;
+  onOpenShareModal: (book: BookItem) => void;
   onOpenAddBook: () => void;
   onFillSummaries: (targetBooks: BookItem[]) => Promise<number>;
   isFillingSummaries: boolean;
@@ -39,6 +41,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   books,
   onUpdateBookStatus,
   onOpenReviewModal,
+  onOpenShareModal,
   onOpenAddBook,
   onFillSummaries,
   isFillingSummaries,
@@ -248,6 +251,13 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               </select>
 
               <div className="flex items-center gap-3">
+                <button
+                  onClick={() => onOpenShareModal(book)}
+                  className="text-xs font-medium text-[#4E453C] hover:text-[#1C1814] flex items-center gap-1 cursor-pointer"
+                >
+                  <Share2 className="w-3 h-3" />
+                  Share
+                </button>
                 {book.status !== 'finished' && (
                   <a
                     href={getLibbySearchUrl(book.title, book.author)}

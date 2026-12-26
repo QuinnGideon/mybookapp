@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
 import { AlertCircle, ArrowRight, BookOpen, Headphones, Sparkles } from 'lucide-react';
 import type { AuthUser } from '../types';
+import type { FriendRec } from './RecsModals';
 import { friendlyErrorMessage } from '../utils/friendlyErrors';
 
 interface AuthViewProps {
   onAuthenticated: (user: AuthUser, isNewSignup: boolean) => void;
+  sharedRec?: FriendRec | null;
 }
 
-export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
+export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated, sharedRec }) => {
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -66,6 +68,27 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
             Turn your favorite movies, shows, and books into a living reading &amp; listening list—synced across your phone and laptop.
           </p>
         </div>
+
+        {/* Shared Book Preview Card (when opened from a friend's text/RCS link) */}
+        {sharedRec && (
+          <div className="bg-[#1C1814] text-[#F5F0E6] rounded-2xl p-4 sm:p-5 border border-[#1C1814] space-y-2 shadow-[4px_4px_0_#C2410C]">
+            <div className="font-tech text-[10px] uppercase tracking-widest text-[#FDE68A] font-bold">
+              {sharedRec.senderName} Recommended a Book to You
+            </div>
+            <div className="font-editorial text-xl font-bold leading-snug">
+              {sharedRec.book.title}{' '}
+              <span className="text-xs font-normal text-[#C9BEB0]">by {sharedRec.book.author}</span>
+            </div>
+            {sharedRec.note && (
+              <p className="font-editorial italic text-xs text-[#F5F0E6]/90 border-l-2 border-[#C2410C] pl-2.5">
+                “{sharedRec.note}”
+              </p>
+            )}
+            <p className="text-[11px] text-[#A89E90]">
+              Sign in or create a free account below to save it to your shelf.
+            </p>
+          </div>
+        )}
 
         {/* Auth Card */}
         <div className="bg-[#FBF8F1] border-2 border-[#1C1814] rounded-2xl p-6 shadow-[5px_5px_0_#1C1814] space-y-5">

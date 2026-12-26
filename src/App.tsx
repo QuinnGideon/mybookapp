@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Radio, Network, Library, Settings, Plus, HelpCircle, Cloud } from 'lucide-react';
+import { Radio, Network, Library, Settings, Plus, HelpCircle, Cloud, Inbox } from 'lucide-react';
 import { useTasteStore } from './store/useTasteStore';
 import { rankRecommendations } from './engine/tasteEngine';
 import { ListeningDeck } from './components/ListeningDeck';
@@ -14,6 +14,12 @@ import {
   ReviewModal,
   SettingsModal,
 } from './components/Modals';
+import {
+  RecsInboxModal,
+  SharedLinkModal,
+  ShareRecModal,
+  type FriendRec,
+} from './components/RecsModals';
 import {
   discoverNewRecommendations,
   generateBookSummaries,
@@ -58,7 +64,15 @@ export default function App() {
   const [showAddInfluence, setShowAddInfluence] = useState(false);
   const [showAddBook, setShowAddBook] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [showRecsInbox, setShowRecsInbox] = useState(false);
   const [reviewingBook, setReviewingBook] = useState<BookItem | null>(null);
+  const [sharingBook, setSharingBook] = useState<BookItem | null>(null);
+
+  // Friend recommendations state (Level 1 share links + Level 2 in-app inbox)
+  const [receivedRecs, setReceivedRecs] = useState<FriendRec[]>([]);
+  const [sentRecs, setSentRecs] = useState<FriendRec[]>([]);
+  const [recentFriendEmails, setRecentFriendEmails] = useState<string[]>([]);
+  const [incomingSharedRec, setIncomingSharedRec] = useState<FriendRec | null>(null);
 
   const [isDiscovering, setIsDiscovering] = useState(false);
   const [isFillingSummaries, setIsFillingSummaries] = useState(false);
@@ -133,6 +147,103 @@ export default function App() {
       setSyncState('idle');
       return false;
     }
+  };
+
+  // Check ?rec=xxxxxxxx share link on launch (works even before signing in!)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const shareId = params.get('rec')?.trim();
+    if (!shareId) return;
+    fetch(`/api/recs?shareId=${encodeURIComponent(shareId)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.rec) setIncomingSharedRec(data.rec as FriendRec);
+      })
+      .catch(() => {
+        // ignore
+      });
+  }, []);
+
+  const refreshFriendRecs = async () => {
+    try {
+      const res = await fetch('/api/recs', { method: 'GET' });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data.received)) setReceivedRecs(data.received);
+      if (Array.isArray(data.sent)) setSentRecs(data.sent);
+      if (Array.isArray(data.recentEmails)) setRecentFriendEmails(data.recentEmails);
+    } catch {
+      // ignore offline
+    }
+  };
+
+  // Load friend inbox whenever signed in
+  useEffect(() => {
+    if (!user) {
+      setReceivedRecs([]);
+      setSentRecs([]);
+      return;
+    }
+    refreshFriendRecs();
+  }, [user]);
+
+  const clearShareUrlParam = () => {
+    setIncomingSharedRec(null);
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('rec')) {
+      url.searchParams.delete('rec');
+      window.history.replaceState({}, '', url.pathname + url.search);
+    }
+  };
+
+  const addRecBookToShelf = (rec: FriendRec) => {
+    const b = rec.book;
+    const noteLine = rec.note ? `Recommended by ${rec.senderName}: “${rec.note}”` : `Recommended by ${rec.senderName}.`;
+    const newItem: BookItem = {
+      id: `bk-friend-${Date.now()}`,
+      title: b.title,
+      author: b.author || 'Unknown Author',
+      narrator: b.narrator,
+      duration: b.duration,
+      pageCount: b.pageCount,
+      format: b.format || (settings.readingFormat === 'books' ? 'kindle' : 'audiobook'),
+      shelf: 'leisure',
+      status: 'queued',
+      seriesPosition: b.seriesPosition || 'Standalone',
+      gear: b.gear || 'high-velocity',
+      smallCast: b.smallCast,
+      exploreIndex: typeof b.exploreIndex === 'number' ? b.exploreIndex : 25,
+      traits: Array.isArray(b.traits) ? b.traits : [],
+      pitch: b.pitch ? `${b.pitch} (${noteLine})` : noteLine,
+      influenceLinks: [],
+      source: 'manual',
+      addedAt: new Date().toISOString().slice(0, 10),
+    };
+    addBooks([newItem]);
+    showToast(`Saved “${b.title}” from ${rec.senderName} to your books!`);
+  };
+
+  const handleAcceptRec = async (rec: FriendRec) => {
+    addRecBookToShelf(rec);
+    setReceivedRecs((prev) =>
+      prev.map((r) => (r.id === rec.id ? { ...r, status: 'accepted' } : r))
+    );
+    await fetch('/api/recs', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: rec.id, status: 'accepted' }),
+    }).catch(() => {});
+  };
+
+  const handleDismissRec = async (rec: FriendRec) => {
+    setReceivedRecs((prev) =>
+      prev.map((r) => (r.id === rec.id ? { ...r, status: 'dismissed' } : r))
+    );
+    await fetch('/api/recs', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: rec.id, status: 'dismissed' }),
+    }).catch(() => {});
   };
 
   // Check session on launch
@@ -405,9 +516,9 @@ export default function App() {
     );
   }
 
-  // Not signed in -> Auth Screen
+  // Not signed in -> Auth Screen (shows shared book preview card if opened from ?rec= link)
   if (!user) {
-    return <AuthView onAuthenticated={handleAuthenticated} />;
+    return <AuthView onAuthenticated={handleAuthenticated} sharedRec={incomingSharedRec} />;
   }
 
   // Signed in but brand-new empty cloud profile -> 30-second Taste Setup
@@ -425,6 +536,11 @@ export default function App() {
       />
     );
   }
+
+  const pendingRecsCount = useMemo(
+    () => receivedRecs.filter((r) => r.status === 'pending').length,
+    [receivedRecs]
+  );
 
   const formatBadge =
     settings.readingFormat === 'audiobooks'
@@ -490,9 +606,25 @@ export default function App() {
               <Plus className="w-3.5 h-3.5" /> Add Favorite
             </button>
             <button
+              onClick={() => {
+                setShowRecsInbox(true);
+                refreshFriendRecs();
+              }}
+              aria-label="Recommendations from friends"
+              title="From Friends"
+              className="px-2.5 py-2 rounded-lg bg-[#EDE6D8] hover:bg-[#E2D8C5] border border-[#D8CEBE] text-[#1C1814] transition cursor-pointer relative flex items-center gap-1.5"
+            >
+              <Inbox className="w-4 h-4" />
+              {pendingRecsCount > 0 && (
+                <span className="font-tech text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-[#C2410C] text-white leading-tight">
+                  {pendingRecsCount}
+                </span>
+              )}
+            </button>
+            <button
               onClick={() => setShowSettings(true)}
               title={syncState === 'synced' ? 'Auto-synced to your account' : 'Account & Sync'}
-              className="px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 bg-[#2F5D50]/10 border-[#2F5D50]/40 text-[#2F5D50]"
+              className="hidden sm:flex px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition cursor-pointer items-center gap-1.5 bg-[#2F5D50]/10 border-[#2F5D50]/40 text-[#2F5D50]"
             >
               <Cloud className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">
@@ -529,6 +661,7 @@ export default function App() {
             onUpdateSettings={updateSettings}
             onUpdateBookStatus={handleStatusChangeWithToast}
             onOpenReviewModal={(book) => setReviewingBook(book)}
+            onOpenShareModal={(book) => setSharingBook(book)}
             onOpenAddInfluence={() => setShowAddInfluence(true)}
             onDiscoverAI={handleDiscoverAI}
             isDiscovering={isDiscovering}
@@ -553,6 +686,7 @@ export default function App() {
             books={books}
             onUpdateBookStatus={handleStatusChangeWithToast}
             onOpenReviewModal={(book) => setReviewingBook(book)}
+            onOpenShareModal={(book) => setSharingBook(book)}
             onOpenAddBook={() => setShowAddBook(true)}
             onFillSummaries={handleFillSummaries}
             isFillingSummaries={isFillingSummaries}
@@ -645,6 +779,39 @@ export default function App() {
               updateBookReview(bookId, rating, review);
             }
           }}
+        />
+      )}
+
+      {sharingBook && (
+        <ShareRecModal
+          book={sharingBook}
+          recentEmails={recentFriendEmails}
+          onSentDirect={(email) => {
+            setRecentFriendEmails((prev) => [email, ...prev.filter((e) => e !== email)].slice(0, 6));
+            refreshFriendRecs();
+          }}
+          onClose={() => setSharingBook(null)}
+        />
+      )}
+
+      {showRecsInbox && (
+        <RecsInboxModal
+          received={receivedRecs}
+          sent={sentRecs}
+          onAcceptRec={handleAcceptRec}
+          onDismissRec={handleDismissRec}
+          onClose={() => setShowRecsInbox(false)}
+        />
+      )}
+
+      {incomingSharedRec && (
+        <SharedLinkModal
+          rec={incomingSharedRec}
+          onSaveToShelf={() => {
+            addRecBookToShelf(incomingSharedRec);
+            clearShareUrlParam();
+          }}
+          onClose={clearShareUrlParam}
         />
       )}
 
