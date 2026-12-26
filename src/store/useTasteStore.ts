@@ -188,7 +188,7 @@ export function useTasteStore() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `foliofreq-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `tasteshelf-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
   }, [state]);

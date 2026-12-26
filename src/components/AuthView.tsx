@@ -59,9 +59,9 @@ export const AuthView: React.FC<AuthViewProps> = ({ onAuthenticated }) => {
         {/* Brand Header */}
         <div className="text-center space-y-2.5">
           <div className="w-12 h-12 mx-auto rounded-xl bg-[#1C1814] text-[#F5F0E6] flex items-center justify-center font-editorial font-bold text-2xl shadow-[3px_3px_0_#C2410C]">
-            F
+            T
           </div>
-          <h1 className="font-editorial text-3xl font-bold tracking-tight">FolioFreq</h1>
+          <h1 className="font-editorial text-3xl font-bold tracking-tight">TasteShelf</h1>
           <p className="text-sm text-[#665B4F] max-w-sm mx-auto leading-relaxed">
             Turn your favorite movies, shows, and books into a living reading &amp; listening list—synced across your phone and laptop.
           </p>

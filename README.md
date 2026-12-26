@@ -1,6 +1,6 @@
-# FolioFreq — Personal Audiobook Taste Graph (PWA)
+# TasteShelf — Personalized Book & Audiobook Taste Graph (PWA)
 
-A local-first Progressive Web App for tracking audiobooks, cross-media taste influences (movies, TV shows, anime, and past listens), personal reviews, and live **Exploit ↔ Explore** recommendation tuning.
+A multi-user Progressive Web App that turns your favorite movies, TV shows, and books into personalized book and audiobook picks—complete with a **Play It Safe ↔ Surprise Me** discovery dial, cross-media taste connections, Libby CSV/JSON import, and automatic Neon Postgres sync across devices.
 
 ## Features
 - **Listening Deck:** Tactile Exploit ↔ Explore fader, Listening Gear filters (*Relentless Pace*, *Psychological / Social*, *Small Cast*), and a **Standalone / Book 1** guardrail.

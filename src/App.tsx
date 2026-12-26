@@ -397,7 +397,7 @@ export default function App() {
       <div className="min-h-screen bg-[#F5F0E6] text-[#1C1814] flex items-center justify-center p-6">
         <div className="text-center space-y-3">
           <div className="w-11 h-11 mx-auto rounded-xl bg-[#1C1814] text-[#F5F0E6] flex items-center justify-center font-editorial font-bold text-xl shadow-[3px_3px_0_#C2410C] animate-pulse">
-            F
+            T
           </div>
           <div className="font-tech text-xs text-[#665B4F]">Loading your library…</div>
         </div>
@@ -440,12 +440,12 @@ export default function App() {
         <div className="max-w-6xl mx-auto px-4 sm:px-6 min-h-16 py-2 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-9 h-9 rounded-lg bg-[#1C1814] text-[#F5F0E6] flex items-center justify-center font-editorial font-bold text-lg shadow-[2px_2px_0_#C2410C] shrink-0">
-              F
+              T
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h1 className="font-editorial text-xl font-bold tracking-tight leading-none whitespace-nowrap">
-                  FolioFreq
+                  TasteShelf
                 </h1>
                 <span className="hidden lg:inline-block whitespace-nowrap font-tech text-[10px] uppercase px-1.5 py-0.5 rounded bg-[#EDE6D8] border border-[#D8CEBE] text-[#665B4F]">
                   {formatBadge}
@@ -501,7 +501,7 @@ export default function App() {
             </button>
             <button
               onClick={() => setShowOnboarding(true)}
-              aria-label="How FolioFreq works"
+              aria-label="How TasteShelf works"
               title="How it works"
               className="p-2 rounded-lg bg-[#EDE6D8] hover:bg-[#E2D8C5] border border-[#D8CEBE] text-[#1C1814] transition cursor-pointer"
             >

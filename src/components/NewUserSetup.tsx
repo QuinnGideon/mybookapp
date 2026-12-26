@@ -132,7 +132,7 @@ export const NewUserSetup: React.FC<NewUserSetupProps> = ({
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-lg bg-[#1C1814] text-[#F5F0E6] flex items-center justify-center font-editorial font-bold text-lg shadow-[2px_2px_0_#C2410C]">
-              F
+              T
             </div>
             <div>
               <div className="font-tech text-[10px] uppercase tracking-widest text-[#C2410C] font-bold">

@@ -1,7 +1,7 @@
 {
-  "name": "FolioFreq — Audiobook Taste Graph",
-  "short_name": "FolioFreq",
-  "description": "Personal audiobook taste graph, Exploit vs. Explore tuner, and cross-media review deck.",
+  "name": "TasteShelf — Book & Audiobook Picks",
+  "short_name": "TasteShelf",
+  "description": "Turn your favorite movies, shows, and books into personalized book and audiobook picks.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#F5F0E6",

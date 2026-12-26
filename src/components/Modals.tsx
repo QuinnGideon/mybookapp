@@ -822,7 +822,7 @@ export const SettingsModal: React.FC<{
         <section className="p-3 rounded-xl bg-[#EDE6D8] border border-[#D8CEBE] flex items-start gap-2.5 text-xs text-[#4E453C]">
           <Smartphone className="w-4 h-4 text-[#2F5D50] shrink-0 mt-0.5" />
           <div>
-            <strong>Install on your phone:</strong> Open FolioFreq in Safari (iOS) → tap{' '}
+            <strong>Install on your phone:</strong> Open TasteShelf in Safari (iOS) → tap{' '}
             <em>Share → Add to Home Screen</em>, or in Chrome (Android) → <em>Install App</em>.
           </div>
         </section>
