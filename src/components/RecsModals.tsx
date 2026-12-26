@@ -111,7 +111,7 @@ export const ShareRecModal: React.FC<{
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data?.error || 'Could not create share link.');
-        url = `${window.location.origin}/?rec=${data.id}`;
+        url = `${window.location.origin}/s/${data.id}`;
         setShareUrl(url);
       }
 
