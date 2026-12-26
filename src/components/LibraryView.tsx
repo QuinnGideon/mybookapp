@@ -31,6 +31,7 @@ interface LibraryViewProps {
   onOpenReviewModal: (book: BookItem) => void;
   onOpenShareModal: (book: BookItem) => void;
   onOpenAddBook: () => void;
+  onEnsureMedia: (targetBooks: BookItem[]) => void;
   onFillSummaries: (targetBooks: BookItem[]) => Promise<number>;
   isFillingSummaries: boolean;
   summaryStatus: string | null;
@@ -44,6 +45,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onOpenReviewModal,
   onOpenShareModal,
   onOpenAddBook,
+  onEnsureMedia,
   onFillSummaries,
   isFillingSummaries,
   summaryStatus,
@@ -90,6 +92,16 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       })
       .sort((a, b) => (b.userRating ?? 0) - (a.userRating ?? 0));
   }, [books, tab, query]);
+
+  // Quietly fetch covers/audio previews for the top visible books in the active Library tab
+  React.useEffect(() => {
+    const missing = filtered
+      .slice(0, 6)
+      .filter((b) => !b.mediaChecked && (!b.coverUrl || !b.previewUrl));
+    if (missing.length > 0) {
+      onEnsureMedia(missing);
+    }
+  }, [tab, filtered.length]);
 
   return (
     <div className="space-y-4">

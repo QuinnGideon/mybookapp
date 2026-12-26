@@ -28,6 +28,7 @@ import {
   importFromChatText,
 } from './services/geminiService';
 import { fetchBookMedia } from './services/mediaService';
+import { stopAudioPreview } from './components/AudioPreviewButton';
 import { parseLibbyExport } from './utils/libbyCsv';
 import { friendlyErrorMessage } from './utils/friendlyErrors';
 import type { AuthUser, BookItem, BookStatus, MediaType, ReadingFormat } from './types';
@@ -312,6 +313,7 @@ export default function App() {
   };
 
   const handleSignOut = async () => {
+    stopAudioPreview();
     try {
       await fetch('/api/auth', {
         method: 'POST',
@@ -321,6 +323,14 @@ export default function App() {
     } catch {
       // ignore
     }
+    mediaRequestedIds.current.clear();
+    try {
+      localStorage.removeItem('foliofreq_state_v2');
+      localStorage.removeItem('foliofreq_state_v1');
+    } catch {
+      // ignore
+    }
+    replaceAllState({ books: [], influences: [], customTraits: {}, tasteMirror: null });
     setUser(null);
     setNeedsProfileSetup(false);
     setShowSettings(false);
@@ -778,6 +788,7 @@ export default function App() {
             onOpenReviewModal={(book) => setReviewingBook(book)}
             onOpenShareModal={(book) => setSharingBook(book)}
             onOpenAddBook={() => setShowAddBook(true)}
+            onEnsureMedia={handleEnsureMedia}
             onFillSummaries={handleFillSummaries}
             isFillingSummaries={isFillingSummaries}
             summaryStatus={summaryStatus}

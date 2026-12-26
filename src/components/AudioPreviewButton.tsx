@@ -10,6 +10,14 @@ function notifyListeners() {
   listeners.forEach((fn) => fn());
 }
 
+export function stopAudioPreview() {
+  if (sharedAudio && !sharedAudio.paused) {
+    sharedAudio.pause();
+  }
+  activePreviewUrl = null;
+  notifyListeners();
+}
+
 function getAudio(): HTMLAudioElement {
   if (!sharedAudio) {
     sharedAudio = new Audio();

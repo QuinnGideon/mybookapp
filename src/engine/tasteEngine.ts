@@ -39,11 +39,40 @@ export function computeTraitProfile(
     }
   }
 
+  const REACTION_TRAIT_BOOSTS: Record<string, Array<[string, number]>> = {
+    'Couldn’t stop': [['relentless-pace', 8]],
+    'Incredible narrator': [['commanding-narration', 10]],
+    'Smart twists': [
+      ['unreliable-reality', 7],
+      ['strategic-chess', 5],
+    ],
+    'Great pacing': [['relentless-pace', 7]],
+    'Stuck with me': [
+      ['messy-reality', 6],
+      ['historical-depth', 5],
+    ],
+    'Too many characters': [['small-cast', 9]],
+    'Slow start': [['relentless-pace', 6]],
+  };
+
   for (const book of books) {
-    if (book.status !== 'finished' || !book.userRating || book.shelf !== 'leisure') continue;
-    const delta = (book.userRating - 3) * 8;
-    for (const trait of book.traits) {
-      scores[trait] = Math.max(0, (scores[trait] ?? 10) + delta);
+    if (book.status !== 'finished' || book.shelf !== 'leisure') continue;
+    if (book.userRating) {
+      const delta = (book.userRating - 3) * 8;
+      for (const trait of book.traits) {
+        scores[trait] = Math.max(0, (scores[trait] ?? 10) + delta);
+      }
+    }
+    if (Array.isArray(book.reactionTags)) {
+      for (const tag of book.reactionTags) {
+        const boosts = REACTION_TRAIT_BOOSTS[tag];
+        if (!boosts) continue;
+        for (const [traitKey, pts] of boosts) {
+          if (scores[traitKey] !== undefined) {
+            scores[traitKey] = Math.max(0, scores[traitKey] + pts);
+          }
+        }
+      }
     }
   }
 
