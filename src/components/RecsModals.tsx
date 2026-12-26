@@ -115,32 +115,35 @@ export const ShareRecModal: React.FC<{
         setShareUrl(url);
       }
 
-      const shareText = note.trim()
-        ? `Check out "${book.title}" by ${book.author} — "${note.trim()}"`
-        : `Check out "${book.title}" by ${book.author} on TasteShelf`;
+      const lines = [
+        `📚 ${book.title} by ${book.author}${book.narrator ? ` (🎧 ${book.narrator})` : ''}`,
+      ];
+      if (note.trim()) {
+        lines.push(`“${note.trim()}”`);
+      }
+      lines.push('', `Open on TasteShelf: ${url}`);
+      const fullShareMessage = lines.join('\n');
 
-      // Use native mobile Share Sheet when available (Android Messages RCS, iMessage, WhatsApp)
+      // Pass combined text (without separate `url`) so Android Messages (RCS) doesn't strip the message text
       if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
         try {
           await navigator.share({
             title: `${book.title} — TasteShelf Rec`,
-            text: shareText,
-            url,
+            text: fullShareMessage,
           });
           setFeedback({ text: 'Shared!' });
           return;
         } catch (shareErr) {
-          // User cancelled native share sheet — fall through to copy link silently
           if (shareErr instanceof Error && shareErr.name === 'AbortError') return;
         }
       }
 
-      // Desktop / fallback: copy link to clipboard
+      // Desktop / fallback: copy formatted message + link to clipboard
       if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(url);
+        await navigator.clipboard.writeText(fullShareMessage);
         setCopied(true);
         setTimeout(() => setCopied(false), 2500);
-        setFeedback({ text: 'Link copied! Paste it into any text, RCS, or chat.' });
+        setFeedback({ text: 'Recommendation & link copied! Paste it into any text, RCS, or chat.' });
       }
     } catch (err) {
       setFeedback({ text: friendlyErrorMessage(err), isError: true });
