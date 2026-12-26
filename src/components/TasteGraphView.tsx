@@ -1,6 +1,13 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, Trash2, Ban } from 'lucide-react';
-import { getTraitLabel, type BookItem, type InfluenceItem, type RankedBook, type TasteTrait } from '../types';
+import { Plus, Trash2, Ban, Sparkles, RefreshCw } from 'lucide-react';
+import {
+  getTraitLabel,
+  type BookItem,
+  type InfluenceItem,
+  type RankedBook,
+  type TasteMirror,
+  type TasteTrait,
+} from '../types';
 import { computeTraitProfile } from '../engine/tasteEngine';
 
 interface TasteGraphViewProps {
@@ -8,6 +15,10 @@ interface TasteGraphViewProps {
   books: BookItem[];
   rankedBooks: RankedBook[];
   customTraits: Record<string, string>;
+  tasteMirror: TasteMirror | null;
+  isGeneratingMirror: boolean;
+  mirrorError: string | null;
+  onGenerateMirror: () => Promise<void>;
   onUpdateWeight: (id: string, weight: number) => void;
   onRemoveInfluence: (id: string) => void;
   onOpenAddInfluence: () => void;
@@ -26,11 +37,20 @@ export const TasteGraphView: React.FC<TasteGraphViewProps> = ({
   books,
   rankedBooks,
   customTraits,
+  tasteMirror,
+  isGeneratingMirror,
+  mirrorError,
+  onGenerateMirror,
   onUpdateWeight,
   onRemoveInfluence,
   onOpenAddInfluence,
 }) => {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const currentFinishedCount = books.filter(
+    (b) => b.shelf === 'leisure' && b.status === 'finished'
+  ).length;
+  const mirrorStale =
+    tasteMirror && currentFinishedCount - tasteMirror.finishedCount >= 2;
 
   const traitProfile = useMemo(
     () => computeTraitProfile(influences, books, customTraits),
@@ -134,6 +154,48 @@ export const TasteGraphView: React.FC<TasteGraphViewProps> = ({
 
   return (
     <div className="space-y-6">
+      {/* Your Taste in Plain English (Taste Mirror Card) */}
+      <section className="bg-[#1C1814] text-[#F5F0E6] rounded-2xl p-5 sm:p-6 border border-[#1C1814] shadow-[4px_4px_0_#C2410C] space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-[#F59E0B]" />
+            <span className="font-tech text-[11px] uppercase tracking-widest text-[#FDE68A] font-bold">
+              Your Taste in Plain English
+            </span>
+          </div>
+          <button
+            onClick={onGenerateMirror}
+            disabled={isGeneratingMirror}
+            className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-50 text-[#F5F0E6] text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1.5"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isGeneratingMirror ? 'animate-spin' : ''}`} />
+            {isGeneratingMirror
+              ? 'Reading Your Taste…'
+              : tasteMirror
+                ? mirrorStale
+                  ? 'Refresh (New Books Rated)'
+                  : 'Refresh Mirror'
+                : 'Read My Taste'}
+          </button>
+        </div>
+
+        {tasteMirror ? (
+          <p className="font-editorial text-base sm:text-lg text-[#FBF8F1] leading-relaxed italic">
+            “{tasteMirror.summary}”
+          </p>
+        ) : (
+          <p className="text-sm text-[#D8CEBE] leading-relaxed">
+            Tap <strong>Read My Taste</strong> for a sharp 2-sentence portrait of the hidden thread connecting your favorite movies, shows, and books.
+          </p>
+        )}
+
+        {mirrorError && (
+          <div className="text-xs text-[#FDE68A] bg-white/10 rounded-lg px-3 py-2">
+            {mirrorError}
+          </div>
+        )}
+      </section>
+
       {/* Interactive Cross-Media Signal Map */}
       <section className="bg-[#FBF8F1] border border-[#1C1814]/80 rounded-xl p-4 sm:p-5 shadow-[3px_3px_0_#D8CEBE] space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">

@@ -1,6 +1,13 @@
 import { useEffect, useState, useCallback } from 'react';
 import { SEED_BOOKS, SEED_INFLUENCES } from '../data/seedData';
-import { TRAIT_LABELS, type AppSettings, type BookItem, type BookStatus, type InfluenceItem } from '../types';
+import {
+  TRAIT_LABELS,
+  type AppSettings,
+  type BookItem,
+  type BookStatus,
+  type InfluenceItem,
+  type TasteMirror,
+} from '../types';
 
 const STORAGE_KEY = 'foliofreq_state_v2';
 const LEGACY_KEY = 'foliofreq_state_v1';
@@ -17,6 +24,7 @@ export interface PersistedState {
   books: BookItem[];
   influences: InfluenceItem[];
   customTraits: Record<string, string>;
+  tasteMirror?: TasteMirror | null;
   settings: AppSettings;
 }
 
@@ -58,6 +66,7 @@ function loadState(): PersistedState {
         parsed.customTraits && Object.keys(parsed.customTraits).length > 0
           ? parsed.customTraits
           : { ...TRAIT_LABELS },
+      tasteMirror: parsed.tasteMirror ?? null,
       settings: { ...DEFAULT_SETTINGS, ...(parsed.settings ?? {}) },
     };
   } catch {
@@ -90,7 +99,11 @@ export function useTasteStore() {
   }, []);
 
   const updateBookStatus = useCallback(
-    (id: string, status: BookStatus, extra?: { userRating?: number; userReview?: string }) => {
+    (
+      id: string,
+      status: BookStatus,
+      extra?: { userRating?: number; userReview?: string; reactionTags?: string[] }
+    ) => {
       setState((prev) => ({
         ...prev,
         books: prev.books.map((b) =>
@@ -100,6 +113,7 @@ export function useTasteStore() {
                 status,
                 ...(extra?.userRating !== undefined ? { userRating: extra.userRating } : {}),
                 ...(extra?.userReview !== undefined ? { userReview: extra.userReview } : {}),
+                ...(extra?.reactionTags !== undefined ? { reactionTags: extra.reactionTags } : {}),
               }
             : b
         ),
@@ -108,10 +122,29 @@ export function useTasteStore() {
     []
   );
 
-  const updateBookReview = useCallback((id: string, userRating: number, userReview: string) => {
+  const updateBookReview = useCallback(
+    (id: string, userRating: number, userReview: string, reactionTags?: string[]) => {
+      setState((prev) => ({
+        ...prev,
+        books: prev.books.map((b) =>
+          b.id === id
+            ? {
+                ...b,
+                userRating,
+                userReview,
+                ...(reactionTags !== undefined ? { reactionTags } : {}),
+              }
+            : b
+        ),
+      }));
+    },
+    []
+  );
+
+  const setTasteMirror = useCallback((mirror: TasteMirror | null) => {
     setState((prev) => ({
       ...prev,
-      books: prev.books.map((b) => (b.id === id ? { ...b, userRating, userReview } : b)),
+      tasteMirror: mirror,
     }));
   }, []);
 
@@ -170,6 +203,7 @@ export function useTasteStore() {
         next.customTraits && Object.keys(next.customTraits).length > 0
           ? next.customTraits
           : prev.customTraits,
+      tasteMirror: next.tasteMirror !== undefined ? next.tasteMirror : prev.tasteMirror,
       settings: {
         ...DEFAULT_SETTINGS,
         ...prev.settings,
@@ -232,12 +266,14 @@ export function useTasteStore() {
     books: state.books,
     influences: state.influences,
     customTraits: state.customTraits,
+    tasteMirror: state.tasteMirror ?? null,
     settings: state.settings,
     hasExistingLocalLibrary,
     updateSettings,
     updateBookStatus,
     updateBookReview,
     updateBooksBatch,
+    setTasteMirror,
     addBooks,
     addInfluence,
     updateInfluenceWeight,

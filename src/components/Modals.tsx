@@ -379,15 +379,40 @@ export const AddBookModal: React.FC<{
 /* ============================================================================
    3. FINISH & REVIEW MODAL
    ============================================================================ */
+const REACTION_CHIPS = [
+  'Couldn’t stop',
+  'Incredible narrator',
+  'Smart twists',
+  'Great pacing',
+  'Stuck with me',
+  'Slow start',
+  'Too many characters',
+  'Predictable',
+  'Not my narrator',
+];
+
 export const ReviewModal: React.FC<{
   book: BookItem;
   onClose: () => void;
-  onSave: (bookId: string, rating: number, review: string, markFinished: boolean) => void;
+  onSave: (
+    bookId: string,
+    rating: number,
+    review: string,
+    markFinished: boolean,
+    reactionTags: string[]
+  ) => void;
   onGetSummary?: (book: BookItem) => Promise<void>;
 }> = ({ book, onClose, onSave, onGetSummary }) => {
   const [rating, setRating] = useState<number>(book.userRating ?? 4.5);
   const [review, setReview] = useState<string>(book.userReview ?? '');
+  const [reactionTags, setReactionTags] = useState<string[]>(book.reactionTags ?? []);
   const [loadingSummary, setLoadingSummary] = useState(false);
+
+  const toggleChip = (chip: string) => {
+    setReactionTags((prev) =>
+      prev.includes(chip) ? prev.filter((c) => c !== chip) : [...prev, chip]
+    );
+  };
 
   const isPlaceholder =
     !book.pitch ||
@@ -472,14 +497,39 @@ export const ReviewModal: React.FC<{
           </div>
 
           <div>
+            <label className="block font-tech text-[11px] uppercase text-[#665B4F] mb-1.5">
+              Quick Reactions (1-Tap · Shapes Your Picks)
+            </label>
+            <div className="flex flex-wrap gap-1.5">
+              {REACTION_CHIPS.map((chip) => {
+                const active = reactionTags.includes(chip);
+                return (
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() => toggleChip(chip)}
+                    className={`px-2.5 py-1 rounded-full text-xs font-medium border transition cursor-pointer ${
+                      active
+                        ? 'bg-[#1C1814] text-[#F5F0E6] border-[#1C1814]'
+                        : 'bg-[#F5F0E6] text-[#4E453C] border-[#D4C9B8] hover:border-[#1C1814]'
+                    }`}
+                  >
+                    {chip}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
             <label className="block font-tech text-[11px] uppercase text-[#665B4F] mb-1">
-              Your Margin Notes (Pacing, Narration, Twists)
+              Your Notes (Optional)
             </label>
             <textarea
-              rows={3}
+              rows={2}
               value={review}
               onChange={(e) => setReview(e.target.value)}
-              placeholder="What worked? How was the narrator? Too slow at the start?"
+              placeholder="Anything you want to remember about this book..."
               className="w-full px-3 py-2 rounded-lg bg-[#F5F0E6] border border-[#D4C9B8] text-sm focus:outline-none focus:border-[#1C1814]"
             />
           </div>
@@ -491,7 +541,7 @@ export const ReviewModal: React.FC<{
           </button>
           <button
             onClick={() => {
-              onSave(book.id, rating, review, true);
+              onSave(book.id, rating, review, true, reactionTags);
               onClose();
             }}
             className="px-4 py-2 rounded-lg text-xs font-semibold bg-[#2F5D50] hover:bg-[#23473D] text-white cursor-pointer"

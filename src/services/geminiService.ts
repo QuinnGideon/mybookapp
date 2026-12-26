@@ -594,3 +594,61 @@ Return ONLY a JSON array matching this exact schema:
 
   return { patches: results, remainingToday: quota?.remainingToday };
 }
+
+export async function generateTasteMirror(
+  apiKey: string,
+  books: BookItem[],
+  influences: InfluenceItem[],
+  customTraits: Record<string, string>
+): Promise<{ summary: string; remainingToday?: number }> {
+  const topLoved = influences
+    .filter((i) => i.sentiment !== 'disliked')
+    .sort((a, b) => b.weight - a.weight)
+    .slice(0, 14)
+    .map((i) => `${i.title} (${i.type}) — ${i.note}`)
+    .join('\n');
+
+  const disliked = influences
+    .filter((i) => i.sentiment === 'disliked')
+    .map((i) => `${i.title} — ${i.note}`)
+    .join('\n');
+
+  const finishedFavs = books
+    .filter((b) => b.shelf === 'leisure' && b.status === 'finished')
+    .sort((a, b) => (b.userRating ?? 0) - (a.userRating ?? 0))
+    .slice(0, 12)
+    .map(
+      (b) =>
+        `${b.title} by ${b.author} (${b.userRating ?? 'unrated'}★)${
+          b.reactionTags?.length ? ` [${b.reactionTags.join(', ')}]` : ''
+        }${b.userReview ? ` — ${b.userReview}` : ''}`
+    )
+    .join('\n');
+
+  const traitsList = Object.values(customTraits).join(', ');
+
+  const prompt = `You are a sharp, insightful literary critic writing a "Taste Mirror"—a 2-to-3 sentence portrait of the hidden psychological and storytelling through-line connecting this person's favorite movies, shows, and books.
+
+Write directly to them in second person ("You..."). Be specific, perceptive, and grounded in their actual titles—give them an uncanny "wow, this really gets me" insight without sounding cheesy or generic.
+STRICT RULE: Never use the word "vibe". Max 55 words total.
+
+TOP FAVORITES:
+${topLoved}
+
+NOT FOR THEM:
+${disliked || 'None'}
+
+FINISHED BOOKS & REACTIONS:
+${finishedFavs || 'None yet'}
+
+TOP THEMES: ${traitsList}
+
+Return ONLY JSON:
+{ "summary": "2-3 crisp sentences written to the reader." }`;
+
+  const { data, quota } = await callGemini(prompt, 0.65, apiKey);
+  const parsed = data as { summary?: string };
+  const summary = String(parsed?.summary ?? '').trim();
+  if (!summary) throw new Error('Could not generate your Taste Mirror right now.');
+  return { summary, remainingToday: quota?.remainingToday };
+}

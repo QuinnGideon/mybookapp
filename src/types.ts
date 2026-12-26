@@ -59,6 +59,12 @@ export interface InfluenceLink {
   strength: number; // 1 - 100 base link strength
 }
 
+export interface TasteMirror {
+  summary: string;
+  updatedAt: string;
+  finishedCount: number;
+}
+
 export interface BookItem {
   id: string;
   title: string;
@@ -67,6 +73,9 @@ export interface BookItem {
   duration?: string;
   durationHours?: number;
   pageCount?: number;
+  coverUrl?: string;
+  previewUrl?: string;
+  mediaChecked?: boolean;
   format: 'audiobook' | 'kindle' | 'print';
   shelf: 'leisure' | 'work';
   status: BookStatus;
@@ -80,6 +89,7 @@ export interface BookItem {
   influenceLinks: InfluenceLink[];
   userRating?: number; // 1 - 5
   userReview?: string;
+  reactionTags?: string[];
   source: 'gemini-chat' | 'llm-chat' | 'manual' | 'ai-generated';
   addedAt: string;
 }

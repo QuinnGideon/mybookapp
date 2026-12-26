@@ -24,8 +24,10 @@ import {
   discoverNewRecommendations,
   generateBookSummaries,
   generateStarterProfile,
+  generateTasteMirror,
   importFromChatText,
 } from './services/geminiService';
+import { fetchBookMedia } from './services/mediaService';
 import { parseLibbyExport } from './utils/libbyCsv';
 import { friendlyErrorMessage } from './utils/friendlyErrors';
 import type { AuthUser, BookItem, BookStatus, MediaType, ReadingFormat } from './types';
@@ -38,12 +40,14 @@ export default function App() {
     books,
     influences,
     customTraits,
+    tasteMirror,
     settings,
     hasExistingLocalLibrary,
     updateSettings,
     updateBookStatus,
     updateBookReview,
     updateBooksBatch,
+    setTasteMirror,
     addBooks,
     addInfluence,
     updateInfluenceWeight,
@@ -76,8 +80,11 @@ export default function App() {
 
   const [isDiscovering, setIsDiscovering] = useState(false);
   const [isFillingSummaries, setIsFillingSummaries] = useState(false);
+  const [isGeneratingMirror, setIsGeneratingMirror] = useState(false);
+  const [mirrorError, setMirrorError] = useState<string | null>(null);
   const [summaryStatus, setSummaryStatus] = useState<string | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
+  const mediaRequestedIds = useRef<Set<string>>(new Set());
 
   const [syncState, setSyncState] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
@@ -99,6 +106,7 @@ export default function App() {
     books: BookItem[];
     influences: typeof influences;
     customTraits: Record<string, string>;
+    tasteMirror?: typeof tasteMirror;
     settings: typeof settings;
   }) => {
     setSyncState('syncing');
@@ -106,6 +114,7 @@ export default function App() {
       books,
       influences,
       customTraits,
+      tasteMirror,
       settings: { ...settings, geminiApiKey: '' },
     };
     const res = await fetch('/api/state', {
@@ -290,7 +299,7 @@ export default function App() {
     }, 1200);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [books, influences, customTraits, settings, user, needsProfileSetup]);
+  }, [books, influences, customTraits, tasteMirror, settings, user, needsProfileSetup]);
 
   const handleAuthenticated = async (authedUser: AuthUser, isNewSignup: boolean) => {
     setUser(authedUser);
@@ -390,15 +399,94 @@ export default function App() {
     }
   };
 
+  const handleEnsureMedia = (targetBooks: BookItem[]) => {
+    const toFetch = targetBooks
+      .filter((b) => !b.mediaChecked && !mediaRequestedIds.current.has(b.id))
+      .slice(0, 6);
+    if (toFetch.length === 0) return;
+
+    toFetch.forEach((b) => mediaRequestedIds.current.add(b.id));
+
+    Promise.all(
+      toFetch.map(async (b) => {
+        const media = await fetchBookMedia(b.title, b.author);
+        return {
+          id: b.id,
+          patch: {
+            mediaChecked: true,
+            ...(media.coverUrl ? { coverUrl: media.coverUrl } : {}),
+            ...(media.previewUrl ? { previewUrl: media.previewUrl } : {}),
+          },
+        };
+      })
+    )
+      .then((patches) => {
+        updateBooksBatch(patches);
+      })
+      .catch(() => {
+        // ignore silent background enrichment failures
+      });
+  };
+
+  const handleGenerateMirror = async () => {
+    setIsGeneratingMirror(true);
+    setMirrorError(null);
+    try {
+      const res = await generateTasteMirror(
+        settings.geminiApiKey,
+        books,
+        influences,
+        customTraits
+      );
+      const finishedCount = books.filter(
+        (b) => b.shelf === 'leisure' && b.status === 'finished'
+      ).length;
+      setTasteMirror({
+        summary: res.summary,
+        updatedAt: new Date().toISOString().slice(0, 10),
+        finishedCount,
+      });
+    } catch (err) {
+      setMirrorError(friendlyErrorMessage(err));
+    } finally {
+      setIsGeneratingMirror(false);
+    }
+  };
+
   const handleStatusChangeWithToast = (
     id: string,
     nextStatus: BookStatus,
-    extra?: { userRating?: number; userReview?: string }
+    extra?: { userRating?: number; userReview?: string; reactionTags?: string[] }
   ) => {
     const existing = books.find((b) => b.id === id);
     const prevStatus = existing?.status;
     updateBookStatus(id, nextStatus, extra);
     if (!existing) return;
+
+    if (nextStatus === 'finished' && extra?.userRating) {
+      // Compute the live Taste Shift for a rewarding confirmation message
+      const updatedBooks = books.map((b) =>
+        b.id === id
+          ? {
+              ...b,
+              status: 'finished' as const,
+              userRating: extra.userRating,
+              userReview: extra.userReview,
+              reactionTags: extra.reactionTags,
+            }
+          : b
+      );
+      const nextRanked = rankRecommendations(updatedBooks, influences, settings, customTraits);
+      const topPick = nextRanked[0];
+      const shiftHint = topPick
+        ? ` — “${topPick.book.title}” is now your #1 pick (${topPick.matchScore}% match)!`
+        : '';
+      showToast(
+        `Saved ${extra.userRating}★ for “${existing.title}”${shiftHint}`,
+        prevStatus && prevStatus !== nextStatus ? () => updateBookStatus(id, prevStatus) : undefined
+      );
+      return;
+    }
 
     const activeLabel =
       settings.readingFormat === 'books' ? 'Currently Reading' : 'Currently Listening';
@@ -660,6 +748,7 @@ export default function App() {
             onOpenReviewModal={(book) => setReviewingBook(book)}
             onOpenShareModal={(book) => setSharingBook(book)}
             onOpenAddInfluence={() => setShowAddInfluence(true)}
+            onEnsureMedia={handleEnsureMedia}
             onDiscoverAI={handleDiscoverAI}
             isDiscovering={isDiscovering}
             aiError={aiError}
@@ -672,6 +761,10 @@ export default function App() {
             books={books}
             rankedBooks={rankedBooks}
             customTraits={customTraits}
+            tasteMirror={tasteMirror}
+            isGeneratingMirror={isGeneratingMirror}
+            mirrorError={mirrorError}
+            onGenerateMirror={handleGenerateMirror}
             onUpdateWeight={updateInfluenceWeight}
             onRemoveInfluence={removeInfluence}
             onOpenAddInfluence={() => setShowAddInfluence(true)}
@@ -766,14 +859,15 @@ export default function App() {
           onGetSummary={async (book) => {
             await handleFillSummaries([book]);
           }}
-          onSave={(bookId, rating, review, markFinished) => {
+          onSave={(bookId, rating, review, markFinished, reactionTags) => {
             if (markFinished) {
               handleStatusChangeWithToast(bookId, 'finished', {
                 userRating: rating,
                 userReview: review,
+                reactionTags,
               });
             } else {
-              updateBookReview(bookId, rating, review);
+              updateBookReview(bookId, rating, review, reactionTags);
             }
           }}
         />

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { BookItem, BookStatus } from '../types';
 import { getLibbySearchUrl } from '../utils/libbyCsv';
+import { AudioPreviewButton } from './AudioPreviewButton';
 
 export function needsSummary(book: BookItem): boolean {
   const p = (book.pitch ?? '').trim().toLowerCase();
@@ -170,30 +171,39 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
             className="bg-[#FBF8F1] border border-[#D8CEBE] rounded-xl p-4 flex flex-col justify-between gap-3"
           >
             <div className="space-y-2">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="flex flex-wrap items-center gap-1.5 mb-1">
-                    <span className="font-tech text-[10px] uppercase px-1.5 py-0.5 rounded bg-[#EDE6D8] text-[#4E453C] inline-flex items-center gap-1">
-                      {book.format === 'audiobook' ? (
-                        <Headphones className="w-2.5 h-2.5 text-[#C2410C]" />
-                      ) : (
-                        <BookOpen className="w-2.5 h-2.5 text-[#2F5D50]" />
+              <div className="flex items-start justify-between gap-2.5">
+                <div className="flex items-start gap-3 min-w-0">
+                  {book.coverUrl && (
+                    <img
+                      src={book.coverUrl}
+                      alt={`${book.title} cover`}
+                      className="w-11 h-16 object-cover rounded-md border border-[#D8CEBE] shrink-0 bg-[#EDE6D8]"
+                    />
+                  )}
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                      <span className="font-tech text-[10px] uppercase px-1.5 py-0.5 rounded bg-[#EDE6D8] text-[#4E453C] inline-flex items-center gap-1">
+                        {book.format === 'audiobook' ? (
+                          <Headphones className="w-2.5 h-2.5 text-[#C2410C]" />
+                        ) : (
+                          <BookOpen className="w-2.5 h-2.5 text-[#2F5D50]" />
+                        )}
+                        {book.format}
+                      </span>
+                      <span className="font-tech text-[10px] px-1.5 py-0.5 rounded bg-[#F5F0E6] border border-[#D8CEBE] text-[#665B4F]">
+                        {book.seriesPosition}
+                      </span>
+                      {book.duration && (
+                        <span className="font-tech text-[10px] text-[#8C7B6B]">{book.duration}</span>
                       )}
-                      {book.format}
-                    </span>
-                    <span className="font-tech text-[10px] px-1.5 py-0.5 rounded bg-[#F5F0E6] border border-[#D8CEBE] text-[#665B4F]">
-                      {book.seriesPosition}
-                    </span>
-                    {book.duration && (
-                      <span className="font-tech text-[10px] text-[#8C7B6B]">{book.duration}</span>
-                    )}
-                  </div>
-                  <h3 className="font-editorial text-lg font-bold text-[#1C1814] leading-snug">
-                    {book.title}
-                  </h3>
-                  <div className="text-xs text-[#665B4F]">
-                    {book.author}
-                    {book.narrator ? ` · Read by ${book.narrator}` : ''}
+                    </div>
+                    <h3 className="font-editorial text-lg font-bold text-[#1C1814] leading-snug">
+                      {book.title}
+                    </h3>
+                    <div className="text-xs text-[#665B4F]">
+                      {book.author}
+                      {book.narrator ? ` · Read by ${book.narrator}` : ''}
+                    </div>
                   </div>
                 </div>
 
@@ -229,10 +239,29 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 <p className="text-xs text-[#4E453C] leading-relaxed">{book.pitch}</p>
               )}
 
+              {book.reactionTags && book.reactionTags.length > 0 && (
+                <div className="flex flex-wrap gap-1">
+                  {book.reactionTags.map((tag) => (
+                    <span
+                      key={tag}
+                      className="font-tech text-[10px] px-2 py-0.5 rounded-full bg-[#EDE6D8] text-[#3A3128]"
+                    >
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+              )}
+
               {book.userReview && (
                 <p className="font-editorial text-xs italic text-[#2F2821] bg-[#F5F0E6] rounded-lg p-2.5 border-l-2 border-[#2F5D50]">
                   “{book.userReview}”
                 </p>
+              )}
+
+              {book.previewUrl && book.status !== 'finished' && (
+                <div>
+                  <AudioPreviewButton previewUrl={book.previewUrl} compact />
+                </div>
               )}
             </div>
 

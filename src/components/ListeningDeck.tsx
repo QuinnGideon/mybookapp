@@ -20,6 +20,7 @@ import {
 import type { AppSettings, BookItem, BookStatus, InfluenceItem, RankedBook } from '../types';
 import { getDialModeLabel } from '../engine/tasteEngine';
 import { getLibbySearchUrl } from '../utils/libbyCsv';
+import { AudioPreviewButton } from './AudioPreviewButton';
 
 interface ListeningDeckProps {
   rankedBooks: RankedBook[];
@@ -31,6 +32,7 @@ interface ListeningDeckProps {
   onOpenReviewModal: (book: BookItem) => void;
   onOpenShareModal: (book: BookItem) => void;
   onOpenAddInfluence: () => void;
+  onEnsureMedia: (targetBooks: BookItem[]) => void;
   onDiscoverAI: () => Promise<void>;
   isDiscovering: boolean;
   aiError: string | null;
@@ -48,6 +50,7 @@ export const ListeningDeck: React.FC<ListeningDeckProps> = ({
   onOpenReviewModal,
   onOpenShareModal,
   onOpenAddInfluence,
+  onEnsureMedia,
   onDiscoverAI,
   isDiscovering,
   aiError,
@@ -73,6 +76,18 @@ export const ListeningDeck: React.FC<ListeningDeckProps> = ({
     () => books.filter((b) => b.shelf === 'leisure' && b.status === 'listening'),
     [books]
   );
+
+  // Quietly fetch cover art & 30s audio sample for the featured book + top 5 queue + active listens
+  React.useEffect(() => {
+    const batch: BookItem[] = [];
+    if (activeRanked?.book) batch.push(activeRanked.book);
+    for (const item of currentlyListening) batch.push(item);
+    for (const r of rankedBooks.slice(0, 5)) batch.push(r.book);
+    const missing = batch.filter((b) => !b.mediaChecked && (!b.coverUrl || !b.previewUrl));
+    if (missing.length > 0) {
+      onEnsureMedia(missing);
+    }
+  }, [activeRanked?.book.id, currentlyListening.length, rankedBooks.length]);
 
   const dialMode = getDialModeLabel(settings.exploreLevel);
 
@@ -180,7 +195,10 @@ export const ListeningDeck: React.FC<ListeningDeckProps> = ({
                             {item.duration}
                           </span>
                         )}
-                        <div className="ml-auto flex items-center gap-3">
+                        <div className="ml-auto flex flex-wrap items-center gap-3">
+                          {item.previewUrl && !isBooksOnly && (
+                            <AudioPreviewButton previewUrl={item.previewUrl} compact dark />
+                          )}
                           <button
                             type="button"
                             onClick={() => onOpenShareModal(item)}
@@ -424,9 +442,17 @@ export const ListeningDeck: React.FC<ListeningDeckProps> = ({
         <div className="lg:col-span-8 space-y-4 order-1 lg:order-2">
           {activeRanked ? (
             <article className="bg-[#FBF8F1] border border-[#1C1814]/80 rounded-xl p-5 sm:p-6 shadow-[3px_3px_0_#D8CEBE] space-y-4">
-              {/* Top Telemetry */}
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="space-y-1">
+              {/* Top Telemetry + Real Book Cover */}
+              <div className="flex items-start justify-between gap-4">
+                <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                  {activeRanked.book.coverUrl && (
+                    <img
+                      src={activeRanked.book.coverUrl}
+                      alt={`${activeRanked.book.title} cover`}
+                      className="w-16 h-24 sm:w-20 sm:h-28 object-cover rounded-lg border border-[#D8CEBE] shadow-sm shrink-0 bg-[#EDE6D8]"
+                    />
+                  )}
+                  <div className="space-y-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-tech text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-[#EDE6D8] text-[#9A3412] border border-[#D8CEBE]">
                       {activeRanked.book.status === 'queued'
@@ -469,6 +495,7 @@ export const ListeningDeck: React.FC<ListeningDeckProps> = ({
                       </span>
                     )}
                   </div>
+                </div>
                 </div>
 
                 <div className="text-right shrink-0 bg-[#EDE6D8] border border-[#D8CEBE] rounded-lg px-3 py-2">
@@ -546,6 +573,9 @@ export const ListeningDeck: React.FC<ListeningDeckProps> = ({
                   <Play className="w-3.5 h-3.5 fill-current" />
                   {startLabel}
                 </button>
+                {activeRanked.book.previewUrl && !isBooksOnly && (
+                  <AudioPreviewButton previewUrl={activeRanked.book.previewUrl} />
+                )}
                 <button
                   onClick={() => onOpenReviewModal(activeRanked.book)}
                   className="px-3 py-2 rounded-lg bg-[#2F5D50] hover:bg-[#23473D] text-white text-xs font-semibold transition cursor-pointer flex items-center gap-1.5"
